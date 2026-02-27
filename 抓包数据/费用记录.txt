@@ -1,0 +1,51 @@
+POST https://api.leixiaofeng.net/wcmds/execute HTTP/1.1
+Host: api.leixiaofeng.net
+Connection: keep-alive
+Content-Length: 284
+ticket: 1772081123800777
+sec-ch-ua-platform: "Windows"
+User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0
+Accept: application/json, text/plain, */*
+sec-ch-ua: "Not:A-Brand";v="99", "Microsoft Edge";v="145", "Chromium";v="145"
+Content-Type: application/json
+sec-ch-ua-mobile: ?0
+Origin: https://pc.leixiaofeng.net
+Sec-Fetch-Site: same-site
+Sec-Fetch-Mode: cors
+Sec-Fetch-Dest: empty
+Referer: https://pc.leixiaofeng.net/
+Accept-Encoding: gzip, deflate, br, zstd
+Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6
+
+[
+    {
+        "name": "getChargeLogsInternalDate",
+        "params": {
+            "startDate": "2025-10-31T16:00:00.000Z",
+            "endDate": "2026-02-26T15:59:59.370Z",
+            "enrollId": "1831178266963083264",
+            "orgId": "1673585971079151616"
+        }
+    }
+]
+HTTP/1.1 200
+Date: Thu, 26 Feb 2026 04:59:14 GMT
+Content-Type: application/json;charset=UTF-8
+Connection: keep-alive
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 1; mode=block
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: 0
+X-Frame-Options: DENY
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Access-Control-Allow-Origin: *
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Content-Length: 2164
+
+{"result":[{"response":{"chargeLogInfoList":[{"chargeId":"1988158532540694528","createDate":"2025/11/11 16:15","type":"续费","amount":4591.00,"endDate":"2026-11-11","times":39,"operator":"刘璇","memo":"按操作类型：续费 缴费类型：按课时缴费 缴费名称：Ai一对一费用续 总课时：39 购买课时：39 赠送课时：0 请假次数限制：2 有效期至：2026/11/11 原价：4591.00 优惠后价格：4591.00 实缴学费：4591.00 缴费人：翁芷伊妈妈 最近缴费日期：2025/11/11 支付方式：微信 销售人：一一老师 费用标签：无 备注：双十一活动报名全年课包，3480/48次+1111/30次共78次课，数学英语分"},{"chargeId":"1988158314948591616","createDate":"2025/11/11 16:14","type":"续费","amount":4591.00,"endDate":"2026-11-11","times":39,"operator":"刘璇","memo":"按操作类型：续费 缴费类型：按课时缴费 缴费名称：情景剧ABC费用续续 总课时：39 购买课时：39 赠送课时：0 请假次数限制：2 有效期至：2026/11/11 原价：4591.00 优惠后价格：4591.00 实缴学费：4591.00 缴费人：翁芷伊妈妈 最近缴费日期：2025/11/11 支付方式：微信 销售人：甜甜老师 费用标签：无 备注：双十一活动报名全年课包，3480/48次+1111/30次共78次课，数学英语分"},{"chargeId":"1922845865253277696","createDate":"2025/11/11 16:13","type":"修改","amount":0.00,"endDate":"","times":-15,"operator":"刘璇","memo":"总课时：39—>24 购买课时：39—>24 备注：双十一活动报名全年课包，3480/48次+1111/30次共78次课，数学英语分->双十一活动报名全年课包，3480/48次+1111/30次共78次课，数学英语"},{"chargeId":"1922845865253277696","createDate":"2025/11/11 16:08","type":"修改","amount":1641.00,"endDate":"","times":15,"operator":"刘璇","memo":"总课时：24—>39 购买课时：24—>39 原价：3580.00->4591.00 优惠后价格：2950.00—>4591.00 实缴学费：2950.00—>4591.00 备注：24次数学->双十一活动报名全年课包，3480/48次+1111/30次共78次课，数学英语分"}]},"name":"getChargeLogsInternalDate"}],"code":200}

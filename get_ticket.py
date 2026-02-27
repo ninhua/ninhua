@@ -1,0 +1,756 @@
+import argparse
+import gzip
+import json
+import os
+import sys
+import urllib.request
+import urllib.error
+from datetime import datetime
+import math
+
+
+# 初始化 Context 以支持参数传递适配 (模仿 WPS 环境)
+if "Context" not in globals():
+    globals()["Context"] = {"argv": None}
+
+# 适配命令行传参到 Context['argv'] (tuple 格式)
+# 默认 Context['argv'] 为 None，传入脚本后的参数会转换为 tuple 格式
+if len(sys.argv) > 1 and globals()["Context"].get("argv") is None:
+    # 过滤掉脚本名称，将后续参数转为 tuple
+    globals()["Context"]["argv"] = tuple(sys.argv[1:])
+
+
+# 配置账号信息
+DEFAULT_PHONE = "13133733354"
+DEFAULT_PASSWORD_HASH = "38344beb9bbaae7f453df89ac86bd7cd05c7beb0"
+DEFAULT_ORG_ID = "1673585971079151616"
+
+
+def request_ticket(phone: str, password_hash: str, timeout: int = 15) -> str:
+    url = "https://api.leixiaofeng.net/wcmdNTs/execute"
+    payload = [{"name": "userLogin", "params": {"phone": phone, "password": password_hash}}]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = resp.read()
+    obj = json.loads(body.decode("utf-8"))
+    try:
+        return obj["result"][0]["response"]["ticket"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError(f"登录失败或响应格式错误: {body.decode('utf-8')}")
+
+
+def search_charge_info(ticket: str, search_value: str, org_id: str = DEFAULT_ORG_ID, timeout: int = 15) -> list:
+    """参考抓包数据，搜索学员费用信息"""
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getChargeInfoList",
+        "params": {
+            "type": "学员费用",
+            "searchValue": search_value,
+            "enrollStatus": "在读",
+            "validStatus": "有效",
+            "orgId": org_id
+        }
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        
+        res_obj = json.loads(body.decode("utf-8"))
+        # 获取响应中的列表
+        results = res_obj.get("result", [])
+        if results and "response" in results[0]:
+            resp_data = results[0]["response"]
+            # 如果 response 是一个列表，直接返回
+            if isinstance(resp_data, list):
+                return resp_data
+            # 如果包含 chargeInfoList，返回其中的列表
+            if isinstance(resp_data, dict) and "chargeInfoList" in resp_data:
+                return resp_data["chargeInfoList"]
+            # 如果 response 是一个字典且包含 list 键，返回该 list
+            if isinstance(resp_data, dict) and "list" in resp_data:
+                return resp_data["list"]
+            # 如果是一个非空字典，将其作为一个单项列表返回
+            if isinstance(resp_data, dict) and resp_data:
+                return [resp_data]
+        return []
+    except Exception as e:
+        print(f"搜索 {search_value} 失败: {e}", file=sys.stderr)
+        return []
+
+
+def format_to_iso_date(date_str: str) -> str:
+    """将 2026/02/24 格式转换为 ISO 格式 2026-02-24T00:00:00.000Z"""
+    if not date_str:
+        return "2025-01-01T00:00:00.000Z"
+    try:
+        # 处理可能的多种分隔符
+        clean_date = date_str.replace("/", "-").strip()
+        dt = datetime.strptime(clean_date, "%Y-%m-%d")
+        return dt.strftime("%Y-%m-%dT00:00:00.000Z")
+    except Exception:
+        return "2026-01-01T00:00:00.000Z"
+
+
+def get_charge_logs(ticket: str, enrollId: str, start_date_str: str = None, org_id: str = DEFAULT_ORG_ID, timeout: int = 15) -> list:
+    """参考抓包数据，获取费用操作记录"""
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    
+    # 构造时间范围
+    start_date = format_to_iso_date(start_date_str)
+    end_date = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    
+    payload = [{
+        "name": "getChargeLogsInternalDate",
+        "params": {
+            "startDate": start_date,
+            "endDate": end_date,
+            "enrollId": enrollId,
+            "orgId": org_id
+        }
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        
+        res_obj = json.loads(body.decode("utf-8"))
+        results = res_obj.get("result", [])
+        if results and "response" in results[0]:
+            resp_data = results[0]["response"]
+            if isinstance(resp_data, dict) and "chargeLogInfoList" in resp_data:
+                return resp_data["chargeLogInfoList"]
+        return []
+    except Exception as e:
+        print(f"获取 enrollId {enrollId} 的费用记录失败: {e}", file=sys.stderr)
+        return []
+
+
+def _parse_income_dt(date_str: str):
+    if not date_str:
+        return None
+    try:
+        s = str(date_str).strip().replace(".", "/").replace("-", "/")
+        return datetime.strptime(s, "%Y/%m/%d")
+    except Exception:
+        return None
+
+
+def _parse_log_dt(date_str: str):
+    if not date_str:
+        return None
+    try:
+        return datetime.strptime(date_str, "%Y/%m/%d %H:%M")
+    except Exception:
+        return None
+
+
+def _nearest_log_after(start_dt, logs: list, only_modify: bool = False):
+    if not logs:
+        return None
+    if not start_dt:
+        if only_modify:
+            for log in logs:
+                if log.get("type") == "修改":
+                    return log
+            return logs[0]
+        return logs[0]
+    candidates_after = []
+    candidates_all = []
+    for log in logs:
+        if only_modify and log.get("type") != "修改":
+            continue
+        dt = _parse_log_dt(log.get("createDate", ""))
+        if not dt:
+            continue
+        delta = (dt - start_dt).total_seconds()
+        candidates_all.append((abs(delta), log))
+        if delta >= 0:
+            candidates_after.append((delta, log))
+    if candidates_after:
+        candidates_after.sort(key=lambda x: x[0])
+        return candidates_after[0][1]
+    if candidates_all:
+        candidates_all.sort(key=lambda x: x[0])
+        return candidates_all[0][1]
+    return None
+
+
+def _to_int(val):
+    try:
+        if val is None:
+            return None
+        if isinstance(val, int):
+            return val
+        if isinstance(val, float):
+            try:
+                if math.isnan(val):
+                    return None
+            except Exception:
+                pass
+            return int(val)
+        if isinstance(val, (list, tuple, set)):
+            for it in val:
+                ti = _to_int(it)
+                if ti is not None:
+                    return ti
+            return None
+        s = str(val).strip()
+        if s == "":
+            return None
+        if s.startswith("[") and s.endswith("]"):
+            inner = s[1:-1].strip()
+            if "," in inner:
+                inner = inner.split(",", 1)[0]
+            inner = inner.strip().strip("'").strip('"')
+            if inner == "":
+                return None
+            try:
+                return int(inner)
+            except Exception:
+                return int(float(inner))
+        try:
+            return int(s)
+        except Exception:
+            return int(float(s))
+    except Exception:
+        return None
+
+
+def _is_blank(val) -> bool:
+    if val is None:
+        return True
+    if isinstance(val, float):
+        try:
+            return math.isnan(val)
+        except Exception:
+            pass
+    s = str(val).strip()
+    if s == "":
+        return True
+    if s.lower() in {"nan", "none", "null"}:
+        return True
+    return False
+
+
+def _select_log_by_times_or_nearest(start_dt, logs: list, target_times):
+    # 优先：找到 times 等于目标课次的记录；多条时选择离收入日期最近的一条
+    ti = _to_int(target_times)
+    if ti is not None:
+        equals = []
+        for log in logs:
+            li = _to_int(log.get("times"))
+            if li is None:
+                continue
+            if li == ti:
+                equals.append(log)
+        if equals:
+            if not start_dt:
+                return equals[0]
+            # 选择与 start_dt 时间差绝对值最近的
+            best, best_delta = None, None
+            for log in equals:
+                dt = _parse_log_dt(log.get("createDate", ""))
+                if not dt:
+                    continue
+                delta = abs((dt - start_dt).total_seconds())
+                if best_delta is None or delta < best_delta:
+                    best, best_delta = log, delta
+            if best:
+                return best
+    # 否则：退化为离收入日期最近的一条（不限类型）
+    return _nearest_log_after(start_dt, logs, only_modify=False)
+
+
+def _get_context_args():
+    try:
+        ctx = globals().get("Context")
+        if not isinstance(ctx, dict):
+            return {}
+        argv = ctx.get("argv")
+        if argv is None:
+            return {}
+        data = {}
+        if isinstance(argv, dict):
+            data = argv
+        elif isinstance(argv, (tuple, list)):
+            if len(argv) > 0 and isinstance(argv[0], dict):
+                data = argv[0]
+            else:
+                # 尝试在元组中寻找字典
+                for it in argv:
+                    if isinstance(it, dict):
+                        data = it
+                        break
+                if not data:
+                    # 适配位置参数: [姓名, 日期, 课次]
+                    if len(argv) >= 1 and isinstance(argv[0], str) and not argv[0].startswith("-"):
+                        data["name"] = argv[0]
+                    if len(argv) >= 2 and isinstance(argv[1], str) and not argv[1].startswith("-"):
+                        data["start_date"] = argv[1]
+                    if len(argv) >= 3 and not str(argv[2]).startswith("-"):
+                        data["times"] = argv[2]
+        
+        if not isinstance(data, dict):
+            return {}
+        name = data.get("name") or data.get("学生姓名") or data.get("姓名") or data.get("student")
+        start_date = data.get("start_date") or data.get("收入日期")
+        times = data.get("times") or data.get("课次")
+        return {"name": name, "start_date": start_date, "times": times}
+    except Exception:
+        return {}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="获取雷小锋登录 Ticket 并搜索费用信息")
+    parser.add_argument("--phone", help="手机号")
+    parser.add_argument("--password-hash", help="密码哈希值")
+    parser.add_argument("--search", help="搜索学员姓名")
+    parser.add_argument("--start-date", help="开始日期(收入日期)，格式 YYYY/MM/DD", dest="start_date")
+    parser.add_argument("--times", type=int, help="目标课次，用于优先匹配对应次数的变动")
+    parser.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    # 使用 parse_known_args 以允许 Context['argv'] 兼容位置参数
+    args, unknown = parser.parse_known_args()
+
+    # 优先使用命令行参数，其次环境变量，最后默认值
+    phone = args.phone if (args.phone and args.phone.isdigit()) else (os.getenv("LX_PHONE") or DEFAULT_PHONE)
+    pwd_hash = args.password_hash or os.getenv("LX_PASSWORD_HASH") or DEFAULT_PASSWORD_HASH
+
+    if not phone or not pwd_hash:
+        print(
+            "错误: 缺少手机号或密码哈希。\n"
+            "用法: python get_ticket.py --phone <手机号> --password-hash <哈希>\n"
+            "或者设置环境变量 LX_PHONE 和 LX_PASSWORD_HASH",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    try:
+        ticket = request_ticket(phone, pwd_hash)
+        
+        # 检查是否在 WPS 环境（存在 dbt 函数）
+        is_wps = "dbt" in globals() or "dbt" in locals()
+        
+        if is_wps:
+            try:
+                # 尝试从“收入管理”数据表读取姓名、收入日期、是否录入系统、课次列
+                dbt_func = globals().get("dbt")
+                df = dbt_func(field=["姓名", "收入日期", "是否录入系统", "课次"], sheet_name="收入管理")
+                records = []
+                for _rid, row in df.iterrows():
+                    records.append({
+                        "_rid": _rid,
+                        "姓名": row.get("姓名"),
+                        "收入日期": row.get("收入日期"),
+                        "是否录入系统": row.get("是否录入系统"),
+                        "课次": row.get("课次"),
+                    })
+                
+                # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
+                ctx_args = _get_context_args()
+                print(f"[调试] Context['argv']: {ctx_args}")
+                ctx_name = ctx_args.get("name", [])[0] if ctx_args.get('name', []) else None
+                ctx_start = ctx_args.get("start_date", [])[0] if ctx_args.get('start_date', []) else None
+                ctx_times = ctx_args.get("times", [])[0] if ctx_args.get('times', []) else None
+                if ctx_name:
+                    filtered = []
+                    for rec in records:
+                        n = rec.get("姓名")
+                        if not _is_blank(n) and str(n).strip() == str(ctx_name).strip():
+                            if not _is_blank(ctx_start):
+                                rec["收入日期"] = ctx_start
+                            if not _is_blank(ctx_times):
+                                rec["课次"] = ctx_times
+                            filtered.append(rec)
+                    records = filtered
+                    print(f"[调试] 使用 Context['argv'] 覆盖: 姓名={ctx_name}, 收入日期={ctx_start}, 课次={ctx_times}")
+                    if not records:
+                        print(f"[调试] 未在表格中找到姓名: {ctx_name}，仅执行查询不更新表格")
+                        search_res = search_charge_info(ticket, str(ctx_name))
+                        if args.json:
+                            print(json.dumps(search_res, ensure_ascii=False, indent=2))
+                        else:
+                            if not search_res:
+                                print(f"没有找到关于 '{ctx_name}' 的搜索结果。")
+                            seen_pairs = set()
+                            logs_cache = {}
+                            for item in search_res:
+                                if isinstance(item, dict):
+                                    enrollId = item.get('enrollId')
+                                    chargeId = item.get("chargeId")
+                                    chargeName = item.get("chargeName")
+                                    print(f"找到 enrollId: {enrollId}")
+                                    
+                                    if enrollId:
+                                        key_pair = (enrollId, chargeId)
+                                        if key_pair in seen_pairs:
+                                            continue
+                                        seen_pairs.add(key_pair)
+                                        if enrollId not in logs_cache:
+                                            logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=ctx_start)
+                                        logs_all = logs_cache[enrollId]
+                                        logs = [log for log in logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                                        print(f"--- 费用操作记录 ({ctx_name}) 费用: {chargeName or chargeId} ---")
+                                        if not logs:
+                                            print("  没有找到费用记录。")
+                                        for log in logs:
+                                            date = log.get("createDate")
+                                            l_type = log.get("type")
+                                            amount = log.get("amount")
+                                            times_v = log.get("times")
+                                            memo = (log.get("memo") or "")[:50]
+                                            segs = []
+                                            if not _is_blank(date):
+                                                segs.append(f"[{date}]")
+                                            if not _is_blank(l_type):
+                                                segs.append(f"类型:{l_type}")
+                                            if not _is_blank(amount):
+                                                segs.append(f"金额:{amount}")
+                                            if not _is_blank(times_v):
+                                                segs.append(f"课次:{times_v}")
+                                            msg = " ".join(segs) if segs else "记录"
+                                            tail = f" 备注:{memo}" if not _is_blank(memo) else ""
+                                            print(f"  {msg}{tail}")
+                                else:
+                                    print(f"收到非字典格式数据: {item}")
+                        return
+                
+                print(f"找到 {len(records)} 条待处理记录...")
+                all_results = []
+                for rec in records:
+                    name = rec.get("姓名")
+                    income_date = rec.get("收入日期")
+                    rid = rec.get("_rid")
+                    entered_flag = rec.get("是否录入系统")
+                    target_times = rec.get("课次")
+                    if not (str(entered_flag).strip() == "0" or entered_flag == 0):
+                        print(f"[跳过] {name} 行：是否录入系统={entered_flag}")
+                        continue
+                    if _is_blank(name):
+                        print(f"[跳过] 行{rid}: 姓名为空值")
+                        continue
+                    if _is_blank(income_date) and _is_blank(target_times):
+                        print(f"[跳过] {name} 行：收入日期与课次均为空值")
+                        continue
+                    
+                    if not name: continue
+                    
+                    print(f"\n[调试] 正在处理: {name} (收入日期: {income_date})")
+                
+                    search_res = search_charge_info(ticket, str(name))
+                    if not search_res:
+                        print(f"  [调试] 未找到学员信息")
+                        continue
+                        
+                    seen_pairs = set()
+                    logs_cache = {}
+                    for item in search_res:
+                        enrollId = item.get("enrollId")
+                        chargeId = item.get("chargeId")
+                        chargeName = item.get("chargeName")
+                        if not enrollId: 
+                            print(f"  [调试] 找到学员但无 enrollId: {item}")
+                            continue
+                        key_pair = (enrollId, chargeId)
+                        if key_pair in seen_pairs:
+                            continue
+                        seen_pairs.add(key_pair)
+                        
+                        print(f"  [调试] 找到 enrollId: {enrollId} 费用: {chargeName or chargeId}")
+                        
+                        if enrollId not in logs_cache:
+                            logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=str(income_date) if income_date else None)
+                        charge_logs_all = logs_cache[enrollId]
+                        charge_logs = [log for log in charge_logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                        
+                        if charge_logs:
+                            print(f"  [调试] 找到 {len(charge_logs)} 条费用记录:")
+                            for log in charge_logs:
+                                date = log.get('createDate')
+                                l_type = log.get('type')
+                                amount = log.get('amount')
+                                times_v = log.get('times')
+                                memo = (log.get('memo') or "")[:60]
+                                segs = []
+                                if not _is_blank(date):
+                                    segs.append(f"[{date}]")
+                                if not _is_blank(l_type):
+                                    segs.append(f"{l_type}")
+                                if not _is_blank(amount):
+                                    segs.append(f"{amount}元")
+                                if not _is_blank(times_v):
+                                    segs.append(f"课次:{times_v}")
+                                msg = " ".join(segs) if segs else "记录"
+                                tail = f" | {memo}" if memo else ""
+                                print(f"    - {msg}{tail}")
+                        else:
+                            print(f"  [调试] 该时间段后无费用记录")
+                            
+                        lesson_info = {
+                            "totalTimes": item.get("totalTimes"),
+                            "remainNum": item.get("remainNum"),
+                            "finishedTimes": item.get("finishedTimes"),
+                            "giveTimes": item.get("giveTimes")
+                        }
+                        income_dt = _parse_income_dt(income_date) if income_date else None
+                        nearest_log = _select_log_by_times_or_nearest(income_dt, charge_logs, target_times)
+                        nearest_dict = None
+                        if nearest_log:
+                            nearest_dict = {
+                                "createDate": nearest_log.get("createDate"),
+                                "type": nearest_log.get("type"),
+                                "amount": nearest_log.get("amount"),
+                                "times": nearest_log.get("times"),
+                                "memo": nearest_log.get("memo"),
+                                "chargeId": chargeId
+                            }
+                            print("[调试字典]", json.dumps({
+                                "姓名": name,
+                                "收入日期": income_date,
+                                "enrollId": enrollId,
+                                "费用名称": chargeName,
+                                "课时统计": lesson_info,
+                                "最近变动": nearest_dict
+                            }, ensure_ascii=False, indent=2))
+                        else:
+                            print("  [调试] 未找到最近变动记录")
+                        
+                        all_results.append({
+                            "姓名": name,
+                            "收入日期": income_date,
+                            "enrollId": enrollId,
+                            "费用名称": chargeName,
+                            "课时详情": lesson_info,
+                            "费用记录": charge_logs,
+                            "最近变动": nearest_dict,
+                            "_rid": rid
+                        })
+                
+                if args.json:
+                    # 转换 datetime 对象以支持 JSON 序列化
+                    def json_default(obj):
+                        if isinstance(obj, datetime):
+                            return obj.strftime('%Y-%m-%d %H:%M:%S')
+                        return str(obj)
+                    print(json.dumps(all_results, ensure_ascii=False, indent=2, default=json_default))
+                else:
+                    for res in all_results:
+                        log_count = len(res.get('费用记录', []))
+                        print(f"姓名: {res['姓名']} (日期: {res['收入日期']}), enrollId: {res['enrollId']}, 课时: {res['课时详情']}, 费用记录: {log_count}条")
+                upd_func = globals().get("update_dbt")
+                if upd_func:
+                    name_by_rid = {rec.get("_rid"): rec.get("姓名") for rec in records}
+                    by_rid = {}
+                    times_by_rid = {}
+                    for res in all_results:
+                        rid = res.get("_rid")
+                        if rid is None:
+                            continue
+                        # 收集系统课次列表（来自全部费用记录）
+                        sys_times = times_by_rid.setdefault(rid, set())
+                        for lg in (res.get("费用记录") or []):
+                            ti = _to_int(lg.get("times"))
+                            if ti is not None:
+                                sys_times.add(ti)
+                        # 组装“系统变动”摘要，仅使用最近变动字典（若存在）
+                        nd = res.get("最近变动") or {}
+                        if nd:
+                            vlist = by_rid.setdefault(rid, [])
+                            title_raw = res.get("费用名称") or nd.get("chargeId")
+                            if _is_blank(title_raw):
+                                continue
+                            title = str(title_raw).strip()
+                            line1 = f"- {title}"
+                            d = nd.get("createDate")
+                            t = nd.get("type")
+                            a = nd.get("amount")
+                            memo = (nd.get("memo") or "").strip().replace("\n", " ")
+                            times_v = nd.get("times")
+                            parts = []
+                            if not _is_blank(d):
+                                parts.append(f"[{d}]")
+                            if not _is_blank(t):
+                                parts.append(t)
+                            if not _is_blank(a):
+                                parts.append(f"{a}")
+                            if not _is_blank(times_v):
+                                parts.append(f"(课次:{times_v})")
+                            recent_line = "  - 最近: " + (" ".join(parts) if parts else "")
+                            det_lines = [recent_line] if parts else []
+                            if not _is_blank(memo):
+                                det_lines.append(f"  - 摘要: {memo[:120]}")
+                            if det_lines:
+                                vlist.append("\n".join([line1] + det_lines))
+                    updates = []
+                    for rec in records:
+                        rid = rec.get("_rid")
+                        parts = by_rid.get(rid, [])
+                        # 系统课次集合与表格课次
+                        sys_times_sorted = sorted(times_by_rid.get(rid, set()))
+                        print(f"[调试] 系统课次列表: {sys_times_sorted}")
+                        rec_times_int = _to_int(rec.get("课次"))
+                        print(f"[调试] 表格课次: {rec_times_int}")
+                        print(f"[调试] RID:{rid} 系统课次列表: {sys_times_sorted} 表格课次: {rec.get('课次')}")
+                        # 准备更新字典：若有系统变动，写入“系统变动”字段；是否录入按匹配决定
+                        update_item = {"_rid": rid}
+                        if parts:
+                            md = "\n\n".join(parts)  # 费用块之间空一行
+                            update_item["系统变动"] = md
+                        # 仅当系统中存在与表格相同的课次时才设置“是否录入系统”为1
+                        if rec_times_int is not None and rec_times_int in sys_times_sorted:
+                            update_item["是否录入系统"] = 1
+                        # 仅当确有需要更新的字段时才推送
+                        if len(update_item.keys()) > 1:
+                            updates.append(update_item)
+                        else:
+                            print(f"[信息] 无需更新: {rec.get('姓名')} (RID:{rid})")
+                    if not updates:
+                        print("[写入] 本次无匹配费用，未更新任何行")
+                    else:
+                        try:
+                            print(updates)
+                            upd_func(updates,sheet_name="收入管理")
+                            print(f"[写入] 已更新 {len(updates)} 行系统变动")
+                            for u in updates:
+                                rid = u.get("_rid")
+                                nm = name_by_rid.get(rid, "")
+                                print(f"[已录入系统] {nm}")
+                        except Exception as e:
+                            print(f"[写入失败] {e}", file=sys.stderr)
+            except Exception as e:
+                print(f"WPS 数据表操作失败: {e}", file=sys.stderr)
+        else:
+            # 非 WPS 环境，优先从 Context['argv'] 获取，其次是命令行参数
+            ctx_args = _get_context_args()
+            print(f"[调试] Context['argv']: {ctx_args}")
+            search_name = ctx_args.get("name") or args.search or (args.phone if (args.phone and not args.phone.isdigit()) else None)
+            cli_income_date = ctx_args.get("start_date") or args.start_date
+            cli_times = ctx_args.get("times") or args.times
+            
+            if not search_name:
+                if args.json:
+                    print(json.dumps({"ticket": ticket}, ensure_ascii=False))
+                else:
+                    print(ticket) # 默认只输出 ticket
+                return
+
+            search_res = search_charge_info(ticket, search_name)
+            if args.json:
+                print(json.dumps(search_res, ensure_ascii=False, indent=2))
+            else:
+                if not search_res:
+                    print(f"没有找到关于 '{search_name}' 的搜索结果。")
+                seen_pairs = set()
+                logs_cache = {}
+                for item in search_res:
+                    if isinstance(item, dict):
+                        enrollId = item.get('enrollId')
+                        chargeId = item.get("chargeId")
+                        chargeName = item.get("chargeName")
+                        print(f"找到 enrollId: {enrollId}")
+                        
+                        if enrollId:
+                            key_pair = (enrollId, chargeId)
+                            if key_pair in seen_pairs:
+                                continue
+                            seen_pairs.add(key_pair)
+                            if enrollId not in logs_cache:
+                                logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=cli_income_date)
+                            logs_all = logs_cache[enrollId]
+                            logs = [log for log in logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                            print(f"--- 费用操作记录 ({search_name}) 费用: {chargeName or chargeId} ---")
+                            if not logs:
+                                print("  没有找到费用记录。")
+                            for log in logs:
+                                date = log.get("createDate")
+                                l_type = log.get("type")
+                                amount = log.get("amount")
+                                times_v = log.get("times")
+                                memo = (log.get("memo") or "")[:50]
+                                segs = []
+                                if not _is_blank(date):
+                                    segs.append(f"[{date}]")
+                                if not _is_blank(l_type):
+                                    segs.append(f"类型:{l_type}")
+                                if not _is_blank(amount):
+                                    segs.append(f"金额:{amount}")
+                                if not _is_blank(times_v):
+                                    segs.append(f"课次:{times_v}")
+                                msg = " ".join(segs) if segs else "记录"
+                                tail = f" 备注:{memo}" if not _is_blank(memo) else ""
+                                print(f"  {msg}{tail}")
+                            
+                            # 调试输出：课时统计 + 最近变动字典
+                            lesson_info = {
+                                "totalTimes": item.get("totalTimes"),
+                                "remainNum": item.get("remainNum"),
+                                "finishedTimes": item.get("finishedTimes"),
+                                "giveTimes": item.get("giveTimes")
+                            }
+                            income_dt = _parse_income_dt(cli_income_date) if cli_income_date else None
+                            nearest_log = _select_log_by_times_or_nearest(income_dt, logs, cli_times)
+                            nearest_dict = None
+                            if nearest_log:
+                                nearest_dict = {
+                                    "createDate": nearest_log.get("createDate"),
+                                    "type": nearest_log.get("type"),
+                                    "amount": nearest_log.get("amount"),
+                                    "times": nearest_log.get("times"),
+                                    "memo": nearest_log.get("memo"),
+                                    "chargeId": chargeId
+                                }
+                                print("[调试字典]", json.dumps({
+                                    "姓名": search_name,
+                                    "收入日期": cli_income_date,
+                                    "enrollId": enrollId,
+                                    "费用名称": chargeName,
+                                    "课时统计": lesson_info,
+                                    "最近变动": nearest_dict
+                                }, ensure_ascii=False, indent=2))
+                            else:
+                                print("  [调试] 未找到最近变动记录")
+                        else:
+                            print(f"信息: {item}")
+                    else:
+                        print(f"收到非字典格式数据: {item}")
+                    
+    except Exception as e:
+        print(f"执行出错: {e}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
