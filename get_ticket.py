@@ -1,3 +1,23 @@
+"""
+脚本功能概述
+--------------
+1) 获取雷小锋系统登录 Ticket；查询学员费用与费用变动记录；
+2) 兼容两种运行环境：
+   - WPS 环境：通过 dbt/update_dbt 与表格“收入管理”联动
+   - 命令行环境：通过参数查询并打印结果（或仅输出 ticket）
+3) 统一支持 Context['argv'] 传参（WPS 调用习惯），解析规则：
+   - tuple/list：按位置解析 [姓名, 开始日期, 课次, 编号]（编号可选）
+   - dict：支持键 name/姓名/student、start_date/收入日期、times/课次、编号/index/id
+4) 行为约定：
+   - 未传参：默认批量读取“收入管理”表格，处理符合条件的多行
+   - 传参：
+       * 若含“编号”：只处理该编号所在行
+       * 否则含“姓名”：只处理该姓名所在行（若表内无该姓名，则仅在线查询不写回）
+5) 写回规则（sheet_name="收入管理"）：
+   - 生成“系统变动”摘要（按最近变动）；仅当“表格课次”存在于“系统课次列表”时写入“是否录入系统=1”
+   - 不匹配时不修改该列
+"""
+
 import argparse
 import gzip
 import json
@@ -27,6 +47,14 @@ DEFAULT_ORG_ID = "1673585971079151616"
 
 
 def request_ticket(phone: str, password_hash: str, timeout: int = 15) -> str:
+    """获取登录 Ticket
+    参数:
+      - phone: 手机号
+      - password_hash: 密码哈希
+      - timeout: 请求超时时间(秒)
+    返回:
+      - ticket 字符串
+    """
     url = "https://api.leixiaofeng.net/wcmdNTs/execute"
     payload = [{"name": "userLogin", "params": {"phone": phone, "password": password_hash}}]
     data = json.dumps(payload).encode("utf-8")
@@ -210,6 +238,14 @@ def _nearest_log_after(start_dt, logs: list, only_modify: bool = False):
 
 
 def _to_int(val):
+    """将各种格式的数值表示转换为 int
+    支持:
+      - 纯数字/字符串数字: 50 / "50" / "50.0"
+      - 单元素容器: [50] / ("50",)
+      - 字符串包裹的列表: "[50]" / "['50']"
+      - float/NaN 处理: NaN -> None
+    解析失败返回 None
+    """
     try:
         if val is None:
             return None
@@ -251,6 +287,12 @@ def _to_int(val):
 
 
 def _to_str(val):
+    """将表格读取到的“列表样字符串/单元素列表”提取为纯字符串
+    示例:
+      - "[课程包A]" -> "课程包A"
+      - ["课程包A"] -> "课程包A"
+      - "课程包A"   -> "课程包A"
+    """
     if val is None:
         return ""
     if isinstance(val, (list, tuple, set)):
@@ -315,6 +357,17 @@ def _select_log_by_times_or_nearest(start_dt, logs: list, target_times):
 
 
 def _get_context_args():
+    """解析 Context['argv'] 入参
+    返回:
+      {
+        "name": 姓名或 None,
+        "start_date": 开始日期或 None,
+        "times": 课次或 None
+      }
+    说明:
+      - 支持 dict/tuple/list；位置参数按 [姓名, 日期, 课次, (可选)编号] 解析
+      - 编号在 WPS 分支内通过 ctx_args 的 '编号'/'index'/'id' 单独读取
+    """
     try:
         ctx = globals().get("Context")
         if not isinstance(ctx, dict):
@@ -354,6 +407,13 @@ def _get_context_args():
 
 
 def main() -> None:
+    """程序入口
+    步骤:
+      1) 解析命令行参数并获取 Ticket
+      2) 判断运行环境:
+         - WPS: 读取“收入管理”表格 -> (编号|姓名)过滤 -> 查询系统 -> 计算系统课次列表 -> 条件写回
+         - 非 WPS: 从 Context/命令行读取姓名 -> 查询并打印
+    """
     parser = argparse.ArgumentParser(description="获取雷小锋登录 Ticket 并搜索费用信息")
     parser.add_argument("--phone", help="手机号")
     parser.add_argument("--password-hash", help="密码哈希值")
@@ -412,6 +472,7 @@ def main() -> None:
                 ctx_name = ctx_args.get("name", [])[0] if ctx_args.get('name', []) else None
                 ctx_start = ctx_args.get("start_date", [])[0] if ctx_args.get('start_date', []) else None
                 ctx_times = ctx_args.get("times", [])[0] if ctx_args.get('times', []) else None
+                # 若传入编号优先按编号筛选，只保留该编号行；并可覆盖日期/课次
                 if ctx_index:
                     filtered = []
                     for rec in records:
@@ -427,6 +488,7 @@ def main() -> None:
                     if not records:
                         print(f"[信息] 未在表格中找到编号: {ctx_index}")
                         return
+                # 若仅传入姓名则按姓名筛选；表内未找到时只做在线查询不写回
                 if ctx_name:
                     filtered = []
                     for rec in records:
@@ -524,6 +586,7 @@ def main() -> None:
                         enrollId = item.get("enrollId")
                         chargeId = item.get("chargeId")
                         chargeName = item.get("chargeName")
+                        # 若表格提供了“费用名称”，仅保留系统费用名称包含该值的记录
                         if not _is_blank(sheet_charge_name):
                                 sn = _to_str(sheet_charge_name)
                                 cn = (str(chargeName).strip() if not _is_blank(chargeName) else "")
@@ -628,13 +691,13 @@ def main() -> None:
                         rid = res.get("_rid")
                         if rid is None:
                             continue
-                        # 收集系统课次列表（来自全部费用记录）
+                        # 收集系统课次列表（来自全部费用记录）——用于与“表格课次”匹配
                         sys_times = times_by_rid.setdefault(rid, set())
                         for lg in (res.get("费用记录") or []):
                             ti = _to_int(lg.get("times"))
                             if ti is not None:
                                 sys_times.add(ti)
-                        # 组装“系统变动”摘要，仅使用最近变动字典（若存在）
+                        # 组装“系统变动”摘要（若存在最近变动）
                         nd = res.get("最近变动") or {}
                         if nd:
                             vlist = by_rid.setdefault(rid, [])
@@ -663,6 +726,9 @@ def main() -> None:
                                 det_lines.append(f"  - 摘要: {memo[:120]}")
                             if det_lines:
                                 vlist.append("\n".join([line1] + det_lines))
+                    # 根据规则生成待写回 updates：
+                    # - 若存在最近变动则写入“系统变动”文本
+                    # - 仅当 表格课次 ∈ 系统课次列表 才写入 “是否录入系统 = 1”
                     updates = []
                     for rec in records:
                         rid = rec.get("_rid")
