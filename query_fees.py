@@ -6,8 +6,8 @@
    - WPS 环境：通过 dbt/update_dbt 与表格“收入管理”联动
    - 命令行环境：通过参数查询并打印结果（或仅输出 ticket）
 3) 统一支持 Context['argv'] 传参（WPS 调用习惯），解析规则：
-   - tuple/list：按位置解析 [姓名, 开始日期, 课次, 编号]（编号可选）
-   - dict：支持键 name/姓名/student、start_date/收入日期、times/课次、编号/index/id
+   - 仅解析字典中的键值；不再使用位置参数
+   - 支持键：name/姓名/student、start_date/收入日期、times/课次、id/_rid（表格记录ID）
 4) 行为约定：
    - 未传参：默认批量读取“收入管理”表格，处理符合条件的多行
    - 传参：
@@ -357,16 +357,17 @@ def _select_log_by_times_or_nearest(start_dt, logs: list, target_times):
 
 
 def _get_context_args():
-    """解析 Context['argv'] 入参
+    """解析 Context['argv'] 入参（仅键值，不解析位置参数）
     返回:
       {
         "name": 姓名或 None,
         "start_date": 开始日期或 None,
-        "times": 课次或 None
+        "times": 课次或 None,
+        "id": 表格记录ID(_rid)或 None
       }
     说明:
-      - 支持 dict/tuple/list；位置参数按 [姓名, 日期, 课次, (可选)编号] 解析
-      - 编号在 WPS 分支内通过 ctx_args 的 '编号'/'index'/'id' 单独读取
+      - 支持 dict/tuple/list，但仅提取其中的 dict
+      - 支持键：name/姓名/student、start_date/收入日期、times/课次、id/_rid
     """
     try:
         ctx = globals().get("Context")
@@ -387,21 +388,18 @@ def _get_context_args():
                     if isinstance(it, dict):
                         data = it
                         break
-                if not data:
-                    # 适配位置参数: [姓名, 日期, 课次]
-                    if len(argv) >= 1 and isinstance(argv[0], str) and not argv[0].startswith("-"):
-                        data["name"] = argv[0]
-                    if len(argv) >= 2 and isinstance(argv[1], str) and not argv[1].startswith("-"):
-                        data["start_date"] = argv[1]
-                    if len(argv) >= 3 and not str(argv[2]).startswith("-"):
-                        data["times"] = argv[2]
         
         if not isinstance(data, dict):
             return {}
-        name = data.get("name") or data.get("学生姓名") or data.get("姓名") or data.get("student")
-        start_date = data.get("start_date") or data.get("收入日期")
-        times = data.get("times") or data.get("课次")
-        return {"name": name, "start_date": start_date, "times": times}
+        def _first(v):
+            if isinstance(v, (list, tuple)) and v:
+                return v[0]
+            return v
+        name = _first(data.get("name") or data.get("学生姓名") or data.get("姓名") or data.get("student"))
+        start_date = _first(data.get("start_date") or data.get("收入日期"))
+        times = _first(data.get("times") or data.get("课次"))
+        rid = _first(data.get("id") or data.get("_rid"))
+        return {"name": name, "start_date": start_date, "times": times, "id": rid}
     except Exception:
         return {}
 
@@ -411,7 +409,7 @@ def main() -> None:
     步骤:
       1) 解析命令行参数并获取 Ticket
       2) 判断运行环境:
-         - WPS: 读取“收入管理”表格 -> (编号|姓名)过滤 -> 查询系统 -> 计算系统课次列表 -> 条件写回
+         - WPS: 读取“收入管理”表格 -> (id|姓名)过滤 -> 查询系统 -> 计算系统课次列表 -> 条件写回
          - 非 WPS: 从 Context/命令行读取姓名 -> 查询并打印
     """
     parser = argparse.ArgumentParser(description="获取雷小锋登录 Ticket 并搜索费用信息")
@@ -464,32 +462,29 @@ def main() -> None:
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
                 ctx_args = _get_context_args()
                 print(f"[调试] Context['argv']: {ctx_args}")
-                def _first(v):
-                    if isinstance(v, (list, tuple)) and v:
-                        return v[0]
-                    return v
-                ctx_index = _first(ctx_args.get("编号") or ctx_args.get("index") or ctx_args.get("id"))
-                ctx_name = ctx_args.get("name", [])[0] if ctx_args.get('name', []) else None
-                ctx_start = ctx_args.get("start_date", [])[0] if ctx_args.get('start_date', []) else None
-                ctx_times = ctx_args.get("times", [])[0] if ctx_args.get('times', []) else None
-                # 若传入编号优先按编号筛选，只保留该编号行；并可覆盖日期/课次
-                if ctx_index:
+                ctx_rid = ctx_args.get("id")
+                print(f"[调试] Context['argv'] 记录ID: {ctx_rid}")
+                ctx_name = ctx_args.get("name")
+                ctx_start = ctx_args.get("start_date")
+                ctx_times = ctx_args.get("times")
+                # 若传入记录ID优先按 _rid 筛选，只保留该行；并可覆盖日期/课次
+                if ctx_rid:
                     filtered = []
                     for rec in records:
-                        idx = rec.get("编号")
-                        if not _is_blank(idx) and str(idx).strip() == str(ctx_index).strip():
+                        rid_val = rec.get("_rid")
+                        if not _is_blank(rid_val) and str(rid_val).strip() == str(ctx_rid).strip():
                             if not _is_blank(ctx_start):
                                 rec["收入日期"] = ctx_start
                             if not _is_blank(ctx_times):
                                 rec["课次"] = ctx_times
                             filtered.append(rec)
                     records = filtered
-                    print(f"[调试] 使用 Context['argv'] 按编号筛选: 编号={ctx_index}, 覆盖日期={ctx_start}, 覆盖课次={ctx_times}")
+                    print(f"[调试] 使用 Context['argv'] 按记录ID筛选: id={ctx_rid}, 覆盖日期={ctx_start}, 覆盖课次={ctx_times}")
                     if not records:
-                        print(f"[信息] 未在表格中找到编号: {ctx_index}")
+                        print(f"[信息] 未在表格中找到记录ID: {ctx_rid}")
                         return
-                # 若仅传入姓名则按姓名筛选；表内未找到时只做在线查询不写回
-                if ctx_name:
+                # 若未传入记录ID，仅传入姓名则按姓名筛选；表内未找到时只做在线查询不写回
+                if not ctx_rid and ctx_name:
                     filtered = []
                     for rec in records:
                         n = rec.get("姓名")
