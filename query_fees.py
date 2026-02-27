@@ -644,13 +644,18 @@ def main() -> None:
                                 "memo": nearest_log.get("memo"),
                                 "chargeId": chargeId
                             }
+                            # 组装系统课次列表与表格课次的调试信息
+                            sys_times_list = sorted({ti for ti in (_to_int(lg.get("times")) for lg in charge_logs) if ti is not None})
+                            rec_times_int = _to_int(target_times)
                             print("[调试字典]", json.dumps({
                                 "姓名": name,
                                 "收入日期": income_date,
                                 "enrollId": enrollId,
                                 "费用名称": chargeName,
                                 "课时统计": lesson_info,
-                                "最近变动": nearest_dict
+                                "最近变动": nearest_dict,
+                                "系统课次列表": sys_times_list,
+                                "表格课次": rec_times_int
                             }, ensure_ascii=False, indent=2))
                         else:
                             print("  [调试] 未找到最近变动记录")
@@ -730,10 +735,7 @@ def main() -> None:
                         parts = by_rid.get(rid, [])
                         # 系统课次集合与表格课次
                         sys_times_sorted = sorted(times_by_rid.get(rid, set()))
-                        print(f"[调试] 系统课次列表: {sys_times_sorted}")
                         rec_times_int = _to_int(rec.get("课次"))
-                        print(f"[调试] 表格课次: {rec_times_int}")
-                        print(f"[调试] RID:{rid} 系统课次列表: {sys_times_sorted} 表格课次: {rec.get('课次')}")
                         # 准备更新字典：若有系统变动，写入“系统变动”字段；是否录入按匹配决定
                         update_item = {"_rid": rid}
                         if parts:
@@ -842,13 +844,17 @@ def main() -> None:
                                     "memo": nearest_log.get("memo"),
                                     "chargeId": chargeId
                                 }
+                                sys_times_list = sorted({ti for ti in (_to_int(lg.get("times")) for lg in logs) if ti is not None})
+                                cli_times_int = _to_int(cli_times)
                                 print("[调试字典]", json.dumps({
                                     "姓名": search_name,
                                     "收入日期": cli_income_date,
                                     "enrollId": enrollId,
                                     "费用名称": chargeName,
                                     "课时统计": lesson_info,
-                                    "最近变动": nearest_dict
+                                    "最近变动": nearest_dict,
+                                    "系统课次列表": sys_times_list,
+                                    "表格课次": cli_times_int
                                 }, ensure_ascii=False, indent=2))
                             else:
                                 print("  [调试] 未找到最近变动记录")
