@@ -250,6 +250,25 @@ def _to_int(val):
         return None
 
 
+def _to_str(val):
+    if val is None:
+        return ""
+    if isinstance(val, (list, tuple, set)):
+        for it in val:
+            s = _to_str(it)
+            if s:
+                return s
+        return ""
+    s = str(val).strip()
+    if s.startswith("[") and s.endswith("]"):
+        inner = s[1:-1].strip()
+        if "," in inner:
+            inner = inner.split(",", 1)[0]
+        inner = inner.strip().strip("'").strip('"')
+        return inner
+    return s
+
+
 def _is_blank(val) -> bool:
     if val is None:
         return True
@@ -368,7 +387,8 @@ def main() -> None:
             try:
                 # 尝试从“收入管理”数据表读取姓名、收入日期、是否录入系统、课次列
                 dbt_func = globals().get("dbt")
-                df = dbt_func(field=["编号", "姓名", "收入日期", "是否录入系统", "课次"], sheet_name="收入管理")
+                df = dbt_func(field=["编号", "姓名", "收入日期", "是否录入系统", "课次", "费用名称"], sheet_name="收入管理")
+                print(f"[调试] 数据表内容:\n{df}")
                 records = []
                 for _rid, row in df.iterrows():
                     records.append({
@@ -378,6 +398,7 @@ def main() -> None:
                         "收入日期": row.get("收入日期"),
                         "是否录入系统": row.get("是否录入系统"),
                         "课次": row.get("课次"),
+                        "费用名称": _to_str(row.get("费用名称")),
                     })
                 
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
@@ -477,6 +498,7 @@ def main() -> None:
                     rid = rec.get("_rid")
                     entered_flag = rec.get("是否录入系统")
                     target_times = rec.get("课次")
+                    sheet_charge_name = rec.get("费用名称")
                     if not (str(entered_flag).strip() == "0" or entered_flag == 0):
                         print(f"[跳过] {name} 行：是否录入系统={entered_flag}")
                         continue
@@ -502,6 +524,12 @@ def main() -> None:
                         enrollId = item.get("enrollId")
                         chargeId = item.get("chargeId")
                         chargeName = item.get("chargeName")
+                        if not _is_blank(sheet_charge_name):
+                                sn = _to_str(sheet_charge_name)
+                                cn = (str(chargeName).strip() if not _is_blank(chargeName) else "")
+                                if sn and (sn not in cn):
+                                    print(f"  [调试] 费用名称不匹配，跳过: 表格[{sn}] vs 系统[{cn}]")
+                                    continue
                         if not enrollId: 
                             print(f"  [调试] 找到学员但无 enrollId: {item}")
                             continue
