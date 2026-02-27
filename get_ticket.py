@@ -368,11 +368,12 @@ def main() -> None:
             try:
                 # 尝试从“收入管理”数据表读取姓名、收入日期、是否录入系统、课次列
                 dbt_func = globals().get("dbt")
-                df = dbt_func(field=["姓名", "收入日期", "是否录入系统", "课次"], sheet_name="收入管理")
+                df = dbt_func(field=["编号", "姓名", "收入日期", "是否录入系统", "课次"], sheet_name="收入管理")
                 records = []
                 for _rid, row in df.iterrows():
                     records.append({
                         "_rid": _rid,
+                        "编号": row.get("编号"),
                         "姓名": row.get("姓名"),
                         "收入日期": row.get("收入日期"),
                         "是否录入系统": row.get("是否录入系统"),
@@ -382,9 +383,29 @@ def main() -> None:
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
                 ctx_args = _get_context_args()
                 print(f"[调试] Context['argv']: {ctx_args}")
+                def _first(v):
+                    if isinstance(v, (list, tuple)) and v:
+                        return v[0]
+                    return v
+                ctx_index = _first(ctx_args.get("编号") or ctx_args.get("index") or ctx_args.get("id"))
                 ctx_name = ctx_args.get("name", [])[0] if ctx_args.get('name', []) else None
                 ctx_start = ctx_args.get("start_date", [])[0] if ctx_args.get('start_date', []) else None
                 ctx_times = ctx_args.get("times", [])[0] if ctx_args.get('times', []) else None
+                if ctx_index:
+                    filtered = []
+                    for rec in records:
+                        idx = rec.get("编号")
+                        if not _is_blank(idx) and str(idx).strip() == str(ctx_index).strip():
+                            if not _is_blank(ctx_start):
+                                rec["收入日期"] = ctx_start
+                            if not _is_blank(ctx_times):
+                                rec["课次"] = ctx_times
+                            filtered.append(rec)
+                    records = filtered
+                    print(f"[调试] 使用 Context['argv'] 按编号筛选: 编号={ctx_index}, 覆盖日期={ctx_start}, 覆盖课次={ctx_times}")
+                    if not records:
+                        print(f"[信息] 未在表格中找到编号: {ctx_index}")
+                        return
                 if ctx_name:
                     filtered = []
                     for rec in records:
