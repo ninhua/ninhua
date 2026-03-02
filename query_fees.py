@@ -445,13 +445,12 @@ def main() -> None:
             try:
                 # 尝试从“收入管理”数据表读取姓名、收入日期、是否录入系统、课次列
                 dbt_func = globals().get("dbt")
-                df = dbt_func(field=["编号", "姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"], sheet_name="收入管理")
+                df = dbt_func(field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"], sheet_name="收入管理")
                 print(f"[调试] 数据表内容:\n{df}")
                 records = []
                 for _rid, row in df.iterrows():
                     records.append({
                         "_rid": _rid,
-                        "编号": row.get("编号"),
                         "姓名": row.get("姓名"),
                         "收入日期": row.get("收入日期"),
                         "是否录入系统": row.get("是否录入系统"),
@@ -522,7 +521,7 @@ def main() -> None:
                                         if enrollId not in logs_cache:
                                             logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=ctx_start)
                                         logs_all = logs_cache[enrollId]
-                                        logs = [log for log in logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                                        logs = [log for log in logs_all if ((not chargeId) or log.get("chargeId") == chargeId) and str(log.get("type") or "").strip() == "续费"]
                                         print(f"--- 费用操作记录 ({ctx_name}) 费用: {chargeName or chargeId} ---")
                                         if not logs:
                                             print("  没有找到费用记录。")
@@ -608,7 +607,7 @@ def main() -> None:
                         if enrollId not in logs_cache:
                             logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=str(income_date) if income_date else None)
                         charge_logs_all = logs_cache[enrollId]
-                        charge_logs = [log for log in charge_logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                        charge_logs = [log for log in charge_logs_all if ((not chargeId) or log.get("chargeId") == chargeId) and str(log.get("type") or "").strip() == "续费"]
                         
                         if charge_logs:
                             print(f"  [调试] 找到 {len(charge_logs)} 条费用记录:")
@@ -812,7 +811,7 @@ def main() -> None:
                             if enrollId not in logs_cache:
                                 logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=cli_income_date)
                             logs_all = logs_cache[enrollId]
-                            logs = [log for log in logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                            logs = [log for log in logs_all if ((not chargeId) or log.get("chargeId") == chargeId) and str(log.get("type") or "").strip() == "续费"]
                             print(f"--- 费用操作记录 ({search_name}) 费用: {chargeName or chargeId} ---")
                             if not logs:
                                 print("  没有找到费用记录。")

@@ -203,6 +203,150 @@ def _is_blank(val) -> bool:
         return True
     return False
 
+def _extract_date_str(val: object) -> str:
+    s = "" if val is None else str(val).strip()
+    if s.lower() in {"nan", "none", "null"}:
+        return ""
+    if s.startswith("[") and s.endswith("]"):
+        s = s[1:-1].strip()
+    return s
+
+def _to_ms(date_str: str) -> int | None:
+    try:
+        from datetime import datetime
+        s = _extract_date_str(date_str).replace(".", "/").replace("-", "/")
+        dt = datetime.strptime(s, "%Y/%m/%d")
+        return int(dt.timestamp() * 1000)
+    except Exception:
+        return None
+
+def _now_ms() -> int:
+    from datetime import datetime
+    return int(datetime.utcnow().timestamp() * 1000)
+
+def _now_str_dots() -> str:
+    from datetime import datetime
+    dt = datetime.now()
+    return dt.strftime("%Y.%m.%d")
+
+def _normalize_pay_way(s: object) -> str:
+    v = (str(s).strip() if s is not None else "")
+    if v.lower() in {"nan", "none", "null", ""}:
+        return ""
+    if v in {"微信", "支付宝", "现金"}:
+        return v
+    return "其他"
+
+def _contains_ignore_case(a: str, b: str) -> bool:
+    if a is None or b is None:
+        return False
+    return str(a).lower() in str(b).lower()
+
+def _choose_course_id(course_list: list, fee_name: str) -> str | None:
+    nm = str(fee_name or "").strip()
+    for it in course_list:
+        if not isinstance(it, dict):
+            continue
+        cname = it.get("courseName") or it.get("name") or it.get("className")
+        cid = it.get("courseId") or it.get("id")
+        if cname and cid and (_contains_ignore_case(nm, cname) or _contains_ignore_case(cname, nm) or cname == nm):
+            return cid
+    return None
+
+def _to_plain(val):
+    if val is None:
+        return ""
+    if isinstance(val, (list, tuple, set)):
+        for it in val:
+            s = _to_plain(it)
+            if s:
+                return s
+        return ""
+    s = str(val).strip()
+    if s.lower() in {"nan", "none", "null"}:
+        return ""
+    if s.startswith("[") and s.endswith("]"):
+        inner = s[1:-1].strip()
+        if "," in inner:
+            inner = inner.split(",", 1)[0]
+        inner = inner.strip().strip("'").strip('"')
+        return inner
+    return s
+
+def _to_int_ex(val):
+    try:
+        if val is None:
+            return None
+        if isinstance(val, int):
+            return val
+        if isinstance(val, float):
+            import math
+            try:
+                if math.isnan(val):
+                    return None
+            except Exception:
+                pass
+            return int(val)
+        if isinstance(val, (list, tuple, set)):
+            for it in val:
+                ti = _to_int_ex(it)
+                if ti is not None:
+                    return ti
+            return None
+        s = str(val).strip()
+        if s == "":
+            return None
+        if s.startswith("[") and s.endswith("]"):
+            inner = s[1:-1].strip()
+            if "," in inner:
+                inner = inner.split(",", 1)[0]
+            inner = inner.strip().strip("'").strip('"')
+            if inner == "":
+                return None
+            try:
+                return int(inner)
+            except Exception:
+                return int(float(inner))
+        try:
+            return int(s)
+        except Exception:
+            return int(float(s))
+    except Exception:
+        return None
+
+def _to_float_ex(val):
+    try:
+        if val is None:
+            return None
+        if isinstance(val, (int, float)):
+            import math
+            try:
+                if isinstance(val, float) and math.isnan(val):
+                    return None
+            except Exception:
+                pass
+            return float(val)
+        if isinstance(val, (list, tuple, set)):
+            for it in val:
+                tv = _to_float_ex(it)
+                if tv is not None:
+                    return tv
+            return None
+        s = str(val).strip()
+        if s == "":
+            return None
+        if s.startswith("[") and s.endswith("]"):
+            inner = s[1:-1].strip()
+            if "," in inner:
+                inner = inner.split(",", 1)[0]
+            inner = inner.strip().strip("'").strip('"')
+            if inner == "":
+                return None
+            return float(inner)
+        return float(s)
+    except Exception:
+        return None
+
 
 def _create_student_archive(ticket: str, rec: dict) -> Optional[dict]:
     name = str(rec.get("姓名") or "").strip()
@@ -286,16 +430,755 @@ def _create_student_archive(ticket: str, rec: dict) -> Optional[dict]:
             rid = None
         if rid:
             print(f"[调试] 返回 enrollId: {rid}")
+            _fetch_parent_ids(ticket, rid)
         else:
             print("[调试] 响应中未找到 enrollId 字段")
-        return obj
+        return {"enrollId": rid, "response": obj}
     except Exception as e:
         print(f"[错误] 提交 newEnroll 失败: {e}")
         return None
 
 
+def _debug_list_existing_charges(ticket: str, name: str) -> list:
+    """调试查询已有费用信息：
+    - 使用 getChargeInfoList 搜索学员费用
+    - 输出每条费用的 chargeName 与 chargeId
+    - 若 response 为空，说明没有费用，进行调试输出
+    """
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getChargeInfoList",
+        "params": {
+            "type": "学员费用",
+            "searchValue": str(name).strip(),
+            "enrollStatus": "在读",
+            "validStatus": "有效",
+            "orgId": DEFAULT_ORG_ID
+        }
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    print(f"[调试] 查询已有费用: 姓名={name}")
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        obj = json.loads(body.decode("utf-8"))
+        results = obj.get("result", [])
+        if not results or "response" not in results[0]:
+            print("[调试] 响应缺少 response 字段，视为无费用")
+            return []
+        resp_data = results[0]["response"]
+        items = []
+        if isinstance(resp_data, list):
+            items = resp_data
+        elif isinstance(resp_data, dict):
+            if "chargeInfoList" in resp_data and isinstance(resp_data["chargeInfoList"], list):
+                items = resp_data["chargeInfoList"]
+            elif "list" in resp_data and isinstance(resp_data["list"], list):
+                items = resp_data["list"]
+        if not items:
+            print("[调试] response 为空，表示该学员没有费用")
+            return []
+        print(f"[调试] 费用条目数: {len(items)}")
+        collected = []
+        for it in items:
+            if isinstance(it, dict):
+                cn = it.get("chargeName")
+                cid = it.get("chargeId")
+                rt = it.get("remainTimes")
+                if rt is None:
+                    rt = it.get("remainNum")
+                eid = it.get("enrollId") or it.get("enrollID") or it.get("id")
+                print(f"  - 费用名称: {cn} | 费用ID: {cid} | 剩余课时: {rt} | enrollId: {eid}")
+                collected.append({"chargeName": cn, "chargeId": cid, "remainTimes": rt, "enrollId": eid})
+            else:
+                print(f"  - {it}")
+        return collected
+    except Exception as e:
+        print(f"[错误] 查询已有费用失败: {e}")
+        return []
+
+
+def _fetch_course_ids(ticket: str) -> list:
+    """在新增费用前获取所有课程ID，用于后续匹配使用"""
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getCourseList",
+        "params": {"type": "分班", "orgId": DEFAULT_ORG_ID}
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    print("[调试] 开始获取课程列表(分班)")
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        obj = json.loads(body.decode("utf-8"))
+        res = obj.get("result", [])
+        if not res or "response" not in res[0]:
+            print("[调试] 响应缺少 response 字段，视为无课程")
+            return []
+        resp_data = res[0]["response"]
+        items = []
+        if isinstance(resp_data, list):
+            items = resp_data
+        elif isinstance(resp_data, dict):
+            for key in ("courseList", "list"):
+                v = resp_data.get(key)
+                if isinstance(v, list):
+                    items = v
+                    break
+            if not items:
+                for v in resp_data.values():
+                    if isinstance(v, list):
+                        items = v
+                        break
+        if not items:
+            print("[调试] response 为空，表示当前无课程")
+            return []
+        print(f"[调试] 课程条目数: {len(items)}")
+        collected = []
+        for it in items:
+            if not isinstance(it, dict):
+                print(f"  - {it}")
+                continue
+            cid = it.get("courseId") or it.get("id")
+            cname = it.get("courseName") or it.get("name") or it.get("className")
+            print(f"  - 课程名称: {cname} | 课程ID: {cid}")
+            collected.append({"courseId": cid, "courseName": cname, "raw": it})
+        return collected
+    except Exception as e:
+        print(f"[错误] 获取课程列表失败: {e}")
+        return []
+
+def _fetch_parent_ids(ticket: str, enroll_id: str) -> list:
+    """获取该学生家长的 enrollFmId 列表"""
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getPayers",
+        "params": {"enrollId": str(enroll_id).strip(), "orgId": DEFAULT_ORG_ID}
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    print(f"[调试] 获取家长列表: enrollId={enroll_id}")
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        obj = json.loads(body.decode("utf-8"))
+        res = obj.get("result", [])
+        if not res or "response" not in res[0]:
+            print("[调试] 响应缺少 response 字段，视为无家长信息")
+            return []
+        resp_data = res[0]["response"]
+        items = []
+        if isinstance(resp_data, list):
+            items = resp_data
+        elif isinstance(resp_data, dict):
+            for key in ("payers", "list"):
+                v = resp_data.get(key)
+                if isinstance(v, list):
+                    items = v
+                    break
+            if not items:
+                for v in resp_data.values():
+                    if isinstance(v, list):
+                        items = v
+                        break
+        if not items:
+            print("[调试] 家长列表为空")
+            return []
+        print(f"[调试] 家长条目数: {len(items)}")
+        collected = []
+        for it in items:
+            if not isinstance(it, dict):
+                print(f"  - {it}")
+                continue
+            fm_id = it.get("enrollFmId") or it.get("payerId") or it.get("fmId") or it.get("id")
+            fm_name = it.get("fmName") or it.get("name")
+            fm_phone = it.get("fmPhone") or it.get("phone")
+            relation = it.get("relationship") or it.get("relation")
+            print(f"  - 家长: {fm_name} | 关系: {relation} | 电话: {fm_phone} | enrollFmId: {fm_id}")
+            collected.append({"enrollFmId": fm_id, "name": fm_name, "phone": fm_phone, "relationship": relation, "raw": it})
+        return collected
+    except Exception as e:
+        print(f"[错误] 获取家长列表失败: {e}")
+        return []
+
+def _submit_new_charge(ticket: str, payload: dict) -> dict:
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    data = json.dumps([payload]).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    print("[调试] 提交新增费用数据包:")
+    print(json.dumps([payload], ensure_ascii=False, indent=2))
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        body = resp.read()
+        if resp.info().get('Content-Encoding') == 'gzip':
+            body = gzip.decompress(body)
+    obj = json.loads(body.decode("utf-8"))
+    try:
+        res = obj.get("result", [])
+        if res and isinstance(res[0], dict):
+            r = res[0].get("response") or {}
+            cid = r.get("chargeId")
+            if cid:
+                print(f"[调试] 新增费用成功，chargeId: {cid}")
+                return {"obj": obj, "chargeId": cid}
+    except Exception:
+        return {"obj": obj, "chargeId": None}
+    return {"obj": obj, "chargeId": None}
+
+def _fetch_charge_basic_info(ticket: str, charge_id: str) -> dict:
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getChargeBasicInfo",
+        "params": {"chargeId": str(charge_id).strip(), "orgId": DEFAULT_ORG_ID}
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        obj = json.loads(body.decode("utf-8"))
+        res = obj.get("result", [])
+        if res and isinstance(res[0], dict):
+            return res[0].get("response") or {}
+        return {}
+    except Exception as e:
+        print(f"[错误] 根据 chargeId 获取费用信息失败: {e}")
+        return {}
+
+def _pick_latest_log(logs: list) -> dict | None:
+    if not logs:
+        return None
+    def parse_dt(s):
+        try:
+            from datetime import datetime
+            return datetime.strptime(str(s).strip(), "%Y/%m/%d %H:%M")
+        except Exception:
+            return None
+    logs_with_dt = []
+    for lg in logs:
+        dt = parse_dt(lg.get("createDate"))
+        if dt:
+            logs_with_dt.append((dt, lg))
+    if logs_with_dt:
+        logs_with_dt.sort(key=lambda x: x[0], reverse=True)
+        return logs_with_dt[0][1]
+    return logs[-1]
+
+def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charge_name: str) -> None:
+    info = _fetch_charge_basic_info(ticket, charge_id)
+    logs = []
+    if isinstance(info, dict):
+        v = info.get("chargeLogInfoList")
+        if isinstance(v, list):
+            logs = v
+    latest = _pick_latest_log(logs)
+    parts = []
+    if latest:
+        d = latest.get("createDate")
+        t = latest.get("type")
+        a = latest.get("amount")
+        times_v = latest.get("times")
+        memo = (latest.get("memo") or "").strip().replace("\n", " ")
+        segs = []
+        if not _is_blank(d):
+            segs.append(f"[{d}]")
+        if not _is_blank(t):
+            segs.append(t)
+        if not _is_blank(a):
+            segs.append(f"{a}")
+        if not _is_blank(times_v):
+            segs.append(f"(课次:{times_v})")
+        recent_line = "  - 最近: " + (" ".join(segs) if segs else "")
+        det_lines = [recent_line] if segs else []
+        if not _is_blank(memo):
+            det_lines.append(f"  - 摘要: {memo[:120]}")
+        entry = "\n".join([f"- {charge_name or charge_id}"] + det_lines) if det_lines else f"- {charge_name or charge_id}"
+    else:
+        entry = f"- {charge_name or charge_id}\n  - 最近: 无日志"
+    upd = globals().get("update_dbt")
+    if upd:
+        try:
+            upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name="收入管理")
+        except Exception as e:
+            print(f"[调试] 写回系统变动失败: {e}")
+
+def _to_iso_z(date_str: str) -> str:
+    try:
+        from datetime import datetime
+        s = _extract_date_str(date_str).replace(".", "/").replace("-", "/")
+        dt = datetime.strptime(s, "%Y/%m/%d")
+        return dt.strftime("%Y-%m-%d") + "T00:00:00.000Z"
+    except Exception:
+        return ""
+
+def _now_iso_z() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+def _fetch_charge_logs_internal(ticket: str, enroll_id: str, start_iso: str, end_iso: str) -> list:
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getChargeLogsInternalDate",
+        "params": {"startDate": start_iso, "endDate": end_iso, "enrollId": str(enroll_id).strip(), "orgId": DEFAULT_ORG_ID}
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        obj = json.loads(body.decode("utf-8"))
+        res = obj.get("result", [])
+        if res and isinstance(res[0], dict):
+            r = res[0].get("response") or {}
+            v = r.get("chargeLogInfoList")
+            if isinstance(v, list):
+                return v
+        return []
+    except Exception as e:
+        print(f"[错误] 获取费用区间日志失败: {e}")
+        return []
+
+def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str) -> None:
+    latest = None
+    for lg in logs:
+        if str(lg.get("type") or "").strip() == "续费":
+            latest = lg
+            break
+    if latest is None and logs:
+        latest = logs[0]
+    if latest is None:
+        entry = f"- {charge_name_or_id}\n  - 最近: 无日志"
+    else:
+        d = latest.get("createDate")
+        t = latest.get("type")
+        a = latest.get("amount")
+        times_v = latest.get("times")
+        memo = (latest.get("memo") or "").strip().replace("\n", " ")
+        segs = []
+        if not _is_blank(d):
+            segs.append(f"[{d}]")
+        if not _is_blank(t):
+            segs.append(t)
+        if not _is_blank(a):
+            segs.append(f"{a}")
+        if not _is_blank(times_v):
+            segs.append(f"(课次:{times_v})")
+        recent_line = "  - 最近: " + (" ".join(segs) if segs else "")
+        det_lines = [recent_line] if segs else []
+        if not _is_blank(memo):
+            det_lines.append(f"  - 摘要: {memo[:120]}")
+        entry = "\n".join([f"- {charge_name_or_id}"] + det_lines) if det_lines else f"- {charge_name_or_id}"
+    upd = globals().get("update_dbt")
+    if upd:
+        try:
+            upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name="收入管理")
+        except Exception as e:
+            print(f"[调试] 写回系统变动失败: {e}")
+
+def _fetch_enroll_charge_list(ticket: str, enroll_id: str) -> list:
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getEnrollChargeList",
+        "params": {"enrollId": str(enroll_id).strip(), "orgId": DEFAULT_ORG_ID}
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        obj = json.loads(body.decode("utf-8"))
+        res = obj.get("result", [])
+        if res and isinstance(res[0], dict):
+            r = res[0].get("response") or {}
+            if isinstance(r, list):
+                items = r
+                filtered = [it for it in items if (isinstance(it, dict) and str(it.get("remainType") or "").strip() == "正常")]
+                return filtered
+            if isinstance(r, dict):
+                items = []
+                for key in ("chargeList", "list", "cardList"):
+                    v = r.get(key)
+                    if isinstance(v, list):
+                        items = v
+                        break
+                # fallback: search any list-typed values
+                if not items:
+                    for v in r.values():
+                        if isinstance(v, list):
+                            items = v
+                            break
+                filtered = [it for it in items if (isinstance(it, dict) and str(it.get("remainType") or "").strip() == "正常")]
+                return filtered
+        return []
+    except Exception as e:
+        print(f"[错误] 获取学员费用列表失败: {e}")
+        return []
+
+def _build_follow_charge_payload(rec: dict, enroll_id: str, charge_id: str, payer: dict) -> dict:
+    name = str(rec.get("姓名") or "").strip()
+    fee_name = str(rec.get("费用名称") or "").strip()
+    orig_times = rec.get("原课时")
+    total_times = rec.get("课次")
+    give_times = None
+    try:
+        bi = int(orig_times) if orig_times is not None else None
+        ti = int(total_times) if total_times is not None else None
+        give_times = (ti - bi) if (ti is not None and bi is not None) else None
+    except Exception:
+        give_times = None
+    derate_amount = rec.get("额外优惠") or 0
+    origin_amount = rec.get("课程费用")
+    real_amount = rec.get("实收金额")
+    end_ms = _to_ms(rec.get("有效期至"))
+    pay_way = _normalize_pay_way(rec.get("支付方式"))
+    pay_date = _now_ms()
+    payer_name = (payer.get("name") if isinstance(payer, dict) else None) or (name + "妈妈")
+    payer_fm_id = (payer.get("enrollFmId") if isinstance(payer, dict) else None)
+    charge_name_final = (fee_name + "费用") if fee_name else "费用"
+    sale_person_name = "小张老师"
+    sale_person_id = "1959088561210785793"
+    remark = rec.get("备注")
+    after_discount_amount = None
+    try:
+        if real_amount is not None:
+            after_discount_amount = f"{float(real_amount):.2f}"
+    except Exception:
+        after_discount_amount = None
+    effective_str = _extract_date_str(rec.get("有效期至"))
+    today_str = _now_str_dots()
+    base_lines = [
+        f"缴费类型：按课时缴费",
+        f"缴费名称：{charge_name_final if fee_name else '费用'}",
+        f"有效期至：{effective_str if effective_str else ''}",
+        f"原价：{origin_amount if origin_amount is not None else ''}",
+        f"优惠方式：{'减免' if derate_amount not in (None, 0) else ''}",
+        f"优惠后价格：{after_discount_amount if after_discount_amount is not None else ''}",
+        f"实缴金额：{real_amount if real_amount is not None else ''}",
+        f"续费提醒：打开",
+        f"请假次数限制：2",
+        f"缴费人：{payer_name if payer_name else ''}",
+        f"支付方式：{pay_way if pay_way else ''}",
+        f"备注：{remark if remark else ''}",
+        f"购买课时：{orig_times if orig_times is not None else ''}",
+        f"赠送课时：{give_times if give_times is not None else ''}",
+        f"历史课时：0",
+        f"总课时：{total_times if total_times is not None else ''}",
+        f"销售人：{sale_person_name}",
+        f"最近缴费日期：{today_str}",
+        f"费用标签：无",
+    ]
+    new_remark = "\n".join(base_lines)
+    payload = {
+        "name": "createFollowCharge",
+        "params": {
+            "startTime": None,
+            "enrollId": str(enroll_id) if enroll_id else None,
+            "chargeId": str(charge_id) if charge_id else None,
+            "endTime": end_ms,
+            "payerEnrollFmId": payer_fm_id,
+            "payerName": payer_name,
+            "chargeName": charge_name_final,
+            "chargeType": "按课时缴费",
+            "chargeSubType": "有期限",
+            "originAmount": origin_amount,
+            "derateAmount": derate_amount,
+            "discount": None,
+            "afterDiscountAmount": after_discount_amount,
+            "realChargeAmount": real_amount,
+            "buyTimes": orig_times,
+            "giveTimes": give_times,
+            "totalTimes": total_times,
+            "isRenewalFeeWarning": True,
+            "leaveTimesLimit": 2,
+            "payWay": pay_way,
+            "remark": remark,
+            "payDate": pay_date,
+            "salePerson": sale_person_name,
+            "salePersonName": sale_person_name,
+            "salePersonId": sale_person_id,
+            "materialCosts": None,
+            "chargeLabel": None,
+            "medias": [],
+            "startDate": None,
+            "overflowTimes": 0,
+            "overdueTimes": 0,
+            "nextPsId": "1673606671068299264",
+            "psId": "1673606671068299264",
+            "newRemark": new_remark,
+            "isDeductOverDateTimes": False,
+            "isDeductOverfolwTimes": False,
+            "isReservedRemainTimes": True,
+            "orgId": DEFAULT_ORG_ID
+        }
+    }
+    return payload
+
 def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
-    print(f"[老生续费占位] {rec.get('姓名')}")
+    name = str(rec.get("姓名") or "").strip()
+    entered_flag = rec.get("是否录入系统")
+    if not (str(entered_flag).strip() == "0" or entered_flag == 0):
+        print(f"[跳过] {name} 续费：是否录入系统={entered_flag}")
+        return
+    eid = None
+    if isinstance(archive, dict):
+        for key in ("enrollId", "id", "enrollID", "enrollInfoId"):
+            v = archive.get(key)
+            if v:
+                eid = v
+                break
+    if not eid:
+        all_archives = fetch_all_enrolls(ticket, DEFAULT_ORG_ID)
+        matched = [a for a in all_archives if (_name_of(a) == name)]
+        if not matched:
+            print(f"[跳过] {name} 续费：未找到学员档案")
+            return
+        for key in ("enrollId", "id", "enrollID", "enrollInfoId"):
+            v = matched[0].get(key)
+            if v:
+                eid = v
+                break
+    if not eid:
+        print(f"[跳过] {name} 续费：无法确定 enrollId")
+        return
+    charges = _fetch_enroll_charge_list(ticket, str(eid))
+    fee_name = rec.get("费用名称")
+    if not charges:
+        print(f"[信息] {name} 续费：无费用列表，改为创建新费用")
+        parents = _fetch_parent_ids(ticket, str(eid))
+        payer = None
+        for p in parents:
+            rel = str(p.get("relationship") or "").strip()
+            if rel in {"妈妈", "父亲", "爸爸"}:
+                payer = p
+                break
+        if not payer and parents:
+            payer = parents[0]
+        courses = _fetch_course_ids(ticket)
+        course_id = _choose_course_id(courses, rec.get("费用名称"))
+        payload_new = _build_new_charge_payload(rec, str(eid), payer or {}, course_id)
+        ret_new = _submit_new_charge(ticket, payload_new)
+        cid_new = ret_new.get("chargeId")
+        if cid_new:
+            _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"))
+        return
+    print(f"[调试] {name} 费用列表条目数: {len(charges)}")
+    for it in charges:
+        if isinstance(it, dict):
+            cn = it.get("chargeName")
+            cid = it.get("chargeId") or it.get("id")
+            rt = it.get("remainTimes") or it.get("remainNum")
+            print(f"  - 费用名称: {cn} | 费用ID: {cid} | 剩余课时: {rt}")
+        else:
+            print(f"  - {it}")
+    target = None
+    if fee_name:
+        nm = str(fee_name).strip()
+        for it in charges:
+            cn = (it.get("chargeName") or "")
+            if _contains_ignore_case(nm, cn) or _contains_ignore_case(cn, nm):
+                target = it
+                break
+    if not target:
+        print(f"[跳过] {name} 续费：未找到匹配费用")
+        return
+    charge_id = target.get("chargeId") or target.get("id")
+    start_iso = _to_iso_z(rec.get("收入日期"))
+    end_iso = _now_iso_z()
+    logs_range = _fetch_charge_logs_internal(ticket, str(eid), start_iso, end_iso)
+    refill_exists = any(str(lg.get("type") or "").strip() == "续费" for lg in logs_range)
+    if refill_exists:
+        print(f"[跳过] {name} 续费：区间内已存在续费记录")
+        upd = globals().get("update_dbt")
+        if upd:
+            try:
+                _write_system_change_from_logs(rec, logs_range, (target.get("chargeName") or charge_id))
+                upd(data={"_rid": rec.get("_rid"), "是否录入系统": 1}, sheet_name="收入管理")
+            except Exception as e:
+                print(f"[调试] 更新是否录入系统失败: {e}")
+        return
+    parents = _fetch_parent_ids(ticket, str(eid))
+    payer = None
+    for p in parents:
+        rel = str(p.get("relationship") or "").strip()
+        if rel in {"妈妈", "父亲", "爸爸"}:
+            payer = p
+            break
+    if not payer and parents:
+        payer = parents[0]
+    payload = _build_follow_charge_payload(rec, str(eid), str(charge_id), payer or {})
+    ret_follow = _submit_new_charge(ticket, payload)
+    cid_follow = ret_follow.get("chargeId")
+    if cid_follow:
+        _write_system_change_by_charge(ticket, rec, cid_follow, payload["params"].get("chargeName"))
+
+def _build_new_charge_payload(rec: dict, enroll_id: str, payer: dict, course_id: str) -> dict:
+    name = str(rec.get("姓名") or "").strip()
+    fee_name = str(rec.get("费用名称") or "").strip()
+    orig_times = rec.get("原课时")
+    total_times = rec.get("课次")
+    give_times = None
+    try:
+        bi = int(orig_times) if orig_times is not None else None
+        ti = int(total_times) if total_times is not None else None
+        give_times = (ti - bi) if (ti is not None and bi is not None) else None
+    except Exception:
+        give_times = None
+    derate_amount = rec.get("额外优惠")
+    origin_amount = rec.get("课程费用")
+    real_amount = rec.get("实收金额")
+    end_ms = _to_ms(rec.get("有效期至"))
+    pay_way = _normalize_pay_way(rec.get("支付方式"))
+    pay_date = _now_ms()
+    payer_name = (payer.get("name") if isinstance(payer, dict) else None) or (name + "妈妈")
+    payer_fm_id = (payer.get("enrollFmId") if isinstance(payer, dict) else None)
+    charge_name_final = (fee_name + "费用") if fee_name else "费用"
+    sale_person_name = "小张老师"
+    sale_person_id = "1959088561210785793"
+    remark = rec.get("备注")
+    after_discount_amount = None
+    try:
+        if real_amount is not None:
+            after_discount_amount = f"{float(real_amount):.2f}"
+    except Exception:
+        after_discount_amount = None
+    effective_str = _extract_date_str(rec.get("有效期至"))
+    today_str = _now_str_dots()
+    base_lines = [
+        f"缴费类型：按课时缴费",
+        f"缴费名称：{charge_name_final if fee_name else '费用'}",
+        f"有效期至：{effective_str if effective_str else ''}",
+        f"原价：{origin_amount if origin_amount is not None else ''}",
+        f"优惠方式：{'减免' if derate_amount is not None else ''}",
+        f"优惠后价格：{after_discount_amount if after_discount_amount is not None else ''}",
+        f"实缴金额：{real_amount if real_amount is not None else ''}",
+        f"续费提醒：打开",
+        f"请假次数限制：2",
+        f"缴费人：{payer_name if payer_name else ''}",
+        f"支付方式：{pay_way if pay_way else ''}",
+        f"备注：{remark if remark else ''}",
+        f"购买课时：{orig_times if orig_times is not None else ''}",
+        f"赠送课时：{give_times if give_times is not None else ''}",
+        f"历史课时：0",
+        f"总课时：{total_times if total_times is not None else ''}",
+        f"销售人：{sale_person_name}",
+        f"最近缴费日期：{today_str}",
+        f"费用标签：无",
+    ]
+    new_remark = "\n".join(base_lines)
+    payload = {
+        "name": "createNewCharge",
+        "params": {
+            "startTime": None,
+            "enrollId": str(enroll_id) if enroll_id else None,
+            "courseId": str(course_id) if course_id else None,
+            "priceStandardId": "1673606671068299264",
+            "endTime": end_ms,
+            "payerEnrollFmId": payer_fm_id,
+            "payerName": payer_name,
+            "chargeName": charge_name_final,
+            "chargeType": "按课时缴费",
+            "chargeSubType": "有期限",
+            "originAmount": origin_amount,
+            "derateAmount": derate_amount,
+            "discount": None,
+            "afterDiscountAmount": after_discount_amount,
+            "realChargeAmount": real_amount,
+            "buyTimes": orig_times,
+            "giveTimes": give_times,
+            "totalTimes": total_times,
+            "isRenewalFeeWarning": True,
+            "leaveTimesLimit": 2,
+            "payWay": pay_way,
+            "remark": remark,
+            "payDate": pay_date,
+            "salePerson": sale_person_name,
+            "salePersonName": sale_person_name,
+            "salePersonId": sale_person_id,
+            "materialCosts": None,
+            "chargeLabel": None,
+            "medias": [],
+            "startDate": None,
+            "newRemark": new_remark,
+            "orgId": DEFAULT_ORG_ID
+        }
+    }
+    return payload
 
 
 def _process_record(ticket: str, rec: dict) -> None:
@@ -320,15 +1203,70 @@ def _process_record(ticket: str, rec: dict) -> None:
         return
     if tp == "新生":
         archives = fetch_all_enrolls(ticket, DEFAULT_ORG_ID)
-        exists = any(_name_of(a) == str(name).strip() for a in archives)
+        matched = [a for a in archives if (_name_of(a) == str(name).strip())]
+        exists = len(matched) > 0
         if exists:
             print(f"[跳过] 已在档案中存在该新生: {name}")
+            charge_items = _debug_list_existing_charges(ticket, str(name).strip())
+            enroll_id_from_charge = None
+            for it in charge_items:
+                if it.get("enrollId"):
+                    enroll_id_from_charge = it.get("enrollId")
+                    break
+            enroll_id_from_archive = None
+            if matched:
+                m = matched[0]
+                for key in ("enrollId", "id", "enrollID", "enrollInfoId"):
+                    v = m.get(key)
+                    if v:
+                        enroll_id_from_archive = v
+                        break
+            final_eid = enroll_id_from_charge or enroll_id_from_archive
+            fee_name = rec.get("费用名称")
+            need_add = (len(charge_items) == 0)
+            if not need_add and fee_name:
+                nm = str(fee_name).strip()
+                need_add = not any(_contains_ignore_case(nm, it.get("chargeName") or "") for it in charge_items)
+            if final_eid and need_add:
+                parents = _fetch_parent_ids(ticket, final_eid)
+                payer = None
+                for p in parents:
+                    rel = str(p.get("relationship") or "").strip()
+                    if rel in {"妈妈", "父亲", "爸爸"}:
+                        payer = p
+                        break
+                if not payer and parents:
+                    payer = parents[0]
+                courses = _fetch_course_ids(ticket)
+                course_id = _choose_course_id(courses, rec.get("费用名称"))
+                payload = _build_new_charge_payload(rec, final_eid, payer or {}, course_id)
+                ret = _submit_new_charge(ticket, payload)
+                cid = ret.get("chargeId")
+                if cid:
+                    _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"))
+            elif not final_eid:
+                print("[调试] 无法获取 enrollId（费用为空且档案不含ID），暂不查询家长/新增费用")
             return
         if _is_blank(phone):
             print(f"[跳过] 新生缺少手机号，不进行添加: {name}")
             return
         created = _create_student_archive(ticket, rec)
         print(f"[信息] 已提交新生建档: {name}")
+        courses = _fetch_course_ids(ticket)
+        enroll_id = None
+        try:
+            enroll_id = created.get("enrollId")
+        except Exception:
+            enroll_id = None
+        if enroll_id:
+            parents = _fetch_parent_ids(ticket, enroll_id)
+            payer = parents[0] if parents else {}
+            course_id = _choose_course_id(courses, rec.get("费用名称"))
+            payload = _build_new_charge_payload(rec, enroll_id, payer, course_id)
+            ret = _submit_new_charge(ticket, payload)
+            cid = ret.get("chargeId")
+            if cid:
+                _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"))
         return
     print(f"[信息] 未识别的新/老生类型: {tp} ({name})")
 
@@ -355,25 +1293,40 @@ def main() -> None:
         is_wps = "dbt" in globals() or "dbt" in locals()
         if is_wps:
             dbt_func = globals().get("dbt")
-            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话"], sheet_name="收入管理")
+            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理")
             records = []
             for _rid, row in df.iterrows():
                 records.append({
                     "_rid": _rid,
-                    "姓名": row.get("姓名"),
-                    "新/老生": row.get("新/老生"),
+                    "姓名": _to_plain(row.get("姓名")),
+                    "新/老生": _norm_student_type(row.get("新/老生")),
                     "是否录入系统": row.get("是否录入系统"),
-                    "电话": row.get("电话")
+                    "电话": _to_plain(row.get("电话")),
+                    "费用名称": _to_plain(row.get("费用名称")),
+                    "课次": _to_int_ex(row.get("课次")),
+                    "原课时": _to_int_ex(row.get("原课时")),
+                    "有效期至": _extract_date_str(row.get("有效期至")),
+                    "额外优惠": _to_float_ex(row.get("额外优惠")),
+                    "课程费用": _to_float_ex(row.get("课程费用")),
+                    "支付方式": _to_plain(row.get("支付方式")),
+                    "实收金额": _to_float_ex(row.get("实收金额")),
+                    "备注": _to_plain(row.get("备注")),
+                    "收入日期": _extract_date_str(row.get("收入日期"))
                 })
             ctx = _get_ctx()
             target_id = _first(ctx.get("id") or ctx.get("_rid"))
             target_name = _first(ctx.get("name") or ctx.get("姓名") or args.name)
             if target_id:
                 records = [r for r in records if str(r.get("_rid")).strip() == str(target_id).strip()]
+                records = [r for r in records if str(r.get("_rid")).strip() == str(target_id).strip()]
             elif target_name:
                 nm = str(target_name).strip()
                 records = [r for r in records if (r.get("姓名") and str(r.get("姓名")).strip() == nm)]
             for rec in records:
+                try:
+                    print("[调试] 表格数据:", json.dumps(rec, ensure_ascii=False))
+                except Exception:
+                    print(f"[调试] 表格数据: {rec}")
                 _process_record(ticket, rec)
             return
         name = args.name or _get_ctx_name()

@@ -1,0 +1,41 @@
+POST https://api.leixiaofeng.net/wcmds/execute HTTP/1.1
+Host: api.leixiaofeng.net
+Connection: keep-alive
+Content-Length: 1266
+ticket: 1772251914113092
+sec-ch-ua-platform: "Windows"
+User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0
+Accept: application/json, text/plain, */*
+sec-ch-ua: "Not:A-Brand";v="99", "Microsoft Edge";v="145", "Chromium";v="145"
+Content-Type: application/json
+sec-ch-ua-mobile: ?0
+Origin: https://pc.leixiaofeng.net
+Sec-Fetch-Site: same-site
+Sec-Fetch-Mode: cors
+Sec-Fetch-Dest: empty
+Referer: https://pc.leixiaofeng.net/
+Accept-Encoding: gzip, deflate, br, zstd
+Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6
+
+[{"name":"createNewCharge","params":{"startTime":null,"enrollId":"1890010250250027008","courseId":"1673613136084606976","priceStandardId":"1673606671068299264","endTime":1803657600000,"payerEnrollFmId":"1890010250212278272","payerName":"蔡天睿妈妈","chargeName":"硬笔书法费用","chargeType":"按课时缴费","chargeSubType":"有期限","originAmount":2480,"derateAmount":200,"discount":null,"afterDiscountAmount":"2280.00","realChargeAmount":"2280.00","buyTimes":48,"giveTimes":2,"totalTimes":50,"isRenewalFeeWarning":true,"leaveTimesLimit":2,"payWay":"微信","remark":null,"payDate":1772166521746,"salePerson":"小张老师","salePersonName":"小张老师","salePersonId":"1959088561210785793","materialCosts":null,"chargeLabel":null,"medias":[],"startDate":null,"newRemark":"缴费类型：按课时缴费\n缴费名称：硬笔书法费用\n有效期至：2027.02.27\n原价：2480\n优惠方式：减免\n优惠后价格：2280.00\n实缴金额：2280\n续费提醒：打开\n请假次数限制：2\n缴费人：蔡天睿妈妈\n支付方式：微信\n备注：无\n购买课时：48\n赠送课时：2\n历史课时：0\n总课时：50\n销售人：小张老师\n最近缴费日期：2026.02.27\n费用标签：无\n","orgId":"1673585971079151616"}}]
+HTTP/1.1 200
+Date: Sat, 28 Feb 2026 04:37:29 GMT
+Content-Type: application/json;charset=UTF-8
+Connection: keep-alive
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 1; mode=block
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: 0
+X-Frame-Options: DENY
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Access-Control-Allow-Origin: *
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Content-Length: 96
+
+{"result":[{"response":{"chargeId":"2027604034260578304"},"name":"createNewCharge"}],"code":200}
