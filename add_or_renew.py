@@ -805,11 +805,14 @@ def _fetch_charge_logs_internal(ticket: str, enroll_id: str, start_iso: str, end
 
 def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str) -> None:
     latest = None
+    filtered = []
     for lg in logs:
-        if str(lg.get("type") or "").strip() == "续费":
-            latest = lg
-            break
-    if latest is None and logs:
+        t = str(lg.get("type") or "")
+        if ("续费" in t) or ("缴费" in t):
+            filtered.append(lg)
+    if filtered:
+        latest = filtered[0]
+    elif logs:
         latest = logs[0]
     if latest is None:
         entry = f"- {charge_name_or_id}\n  - 最近: 无日志"
@@ -1077,7 +1080,7 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
     start_iso = _to_iso_z(rec.get("收入日期"))
     end_iso = _now_iso_z()
     logs_range = _fetch_charge_logs_internal(ticket, str(eid), start_iso, end_iso)
-    refill_exists = any(str(lg.get("type") or "").strip() == "续费" for lg in logs_range)
+    refill_exists = any((("续费" in str(lg.get("type") or "")) or ("缴费" in str(lg.get("type") or ""))) for lg in logs_range)
     if refill_exists:
         print(f"[跳过] {name} 续费：区间内已存在续费记录")
         upd = globals().get("update_dbt")

@@ -588,12 +588,7 @@ def main() -> None:
                         chargeId = item.get("chargeId")
                         chargeName = item.get("chargeName")
                         # 若表格提供了“费用名称”，仅保留系统费用名称包含该值的记录
-                        if not _is_blank(sheet_charge_name):
-                                sn = _to_str(sheet_charge_name)
-                                cn = (str(chargeName).strip() if not _is_blank(chargeName) else "")
-                                if sn and (sn not in cn):
-                                    print(f"  [调试] 费用名称不匹配，跳过: 表格[{sn}] vs 系统[{cn}]")
-                                    continue
+                        # 费用名称匹配逻辑已停用，改为在日志层按 type 进行筛选（续费/缴费）
                         if not enrollId: 
                             print(f"  [调试] 找到学员但无 enrollId: {item}")
                             continue
@@ -608,10 +603,16 @@ def main() -> None:
                             logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=str(income_date) if income_date else None)
                         charge_logs_all = logs_cache[enrollId]
                         charge_logs = [log for log in charge_logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                        all_logs = charge_logs
+                        filtered_logs = []
+                        for lg in all_logs:
+                            t = str(lg.get("type") or "")
+                            if ("续费" in t) or ("缴费" in t):
+                                filtered_logs.append(lg)
                         
-                        if charge_logs:
-                            print(f"  [调试] 找到 {len(charge_logs)} 条费用记录:")
-                            for log in charge_logs:
+                        if all_logs:
+                            print(f"  [调试] 找到 {len(all_logs)} 条费用记录(全部):")
+                            for log in all_logs:
                                 date = log.get('createDate')
                                 l_type = log.get('type')
                                 amount = log.get('amount')
@@ -631,6 +632,26 @@ def main() -> None:
                                 print(f"    - {msg}{tail}")
                         else:
                             print(f"  [调试] 该时间段后无费用记录")
+                        if filtered_logs:
+                            print(f"  [调试] 已筛选费用记录(按 type 包含'续费'或'缴费'): {len(filtered_logs)} 条")
+                            for log in filtered_logs:
+                                date = log.get('createDate')
+                                l_type = log.get('type')
+                                amount = log.get('amount')
+                                times_v = log.get('times')
+                                memo = (log.get('memo') or "")[:60]
+                                segs = []
+                                if not _is_blank(date):
+                                    segs.append(f"[{date}]")
+                                if not _is_blank(l_type):
+                                    segs.append(f"{l_type}")
+                                if not _is_blank(amount):
+                                    segs.append(f"{amount}元")
+                                if not _is_blank(times_v):
+                                    segs.append(f"课次:{times_v}")
+                                msg = " ".join(segs) if segs else "记录"
+                                tail = f" | {memo}" if memo else ""
+                                print(f"    - {msg}{tail}")
                             
                         lesson_info = {
                             "totalTimes": item.get("totalTimes"),
@@ -639,7 +660,7 @@ def main() -> None:
                             "giveTimes": item.get("giveTimes")
                         }
                         income_dt = _parse_income_dt(income_date) if income_date else None
-                        nearest_log = _select_log_by_times_or_nearest(income_dt, charge_logs, target_times)
+                        nearest_log = _select_log_by_times_or_nearest(income_dt, filtered_logs, target_times)
                         nearest_dict = None
                         if nearest_log:
                             nearest_dict = {
@@ -672,7 +693,7 @@ def main() -> None:
                             "enrollId": enrollId,
                             "费用名称": chargeName,
                             "课时详情": lesson_info,
-                            "费用记录": charge_logs,
+                            "费用记录": filtered_logs,
                             "最近变动": nearest_dict,
                             "_rid": rid
                         })
@@ -812,10 +833,16 @@ def main() -> None:
                                 logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=cli_income_date)
                             logs_all = logs_cache[enrollId]
                             logs = [log for log in logs_all if (not chargeId) or log.get("chargeId") == chargeId]
+                            all_logs = logs
+                            filtered_logs = []
+                            for lg in all_logs:
+                                t = str(lg.get("type") or "")
+                                if ("续费" in t) or ("缴费" in t):
+                                    filtered_logs.append(lg)
                             print(f"--- 费用操作记录 ({search_name}) 费用: {chargeName or chargeId} ---")
-                            if not logs:
+                            if not all_logs:
                                 print("  没有找到费用记录。")
-                            for log in logs:
+                            for log in all_logs:
                                 date = log.get("createDate")
                                 l_type = log.get("type")
                                 amount = log.get("amount")
@@ -833,6 +860,26 @@ def main() -> None:
                                 msg = " ".join(segs) if segs else "记录"
                                 tail = f" 备注:{memo}" if not _is_blank(memo) else ""
                                 print(f"  {msg}{tail}")
+                            if filtered_logs:
+                                print(f"--- 已筛选费用记录 (type 包含'续费'或'缴费'): {len(filtered_logs)} 条 ---")
+                                for log in filtered_logs:
+                                    date = log.get("createDate")
+                                    l_type = log.get("type")
+                                    amount = log.get("amount")
+                                    times_v = log.get("times")
+                                    memo = (log.get("memo") or "")[:50]
+                                    segs = []
+                                    if not _is_blank(date):
+                                        segs.append(f"[{date}]")
+                                    if not _is_blank(l_type):
+                                        segs.append(f"类型:{l_type}")
+                                    if not _is_blank(amount):
+                                        segs.append(f"金额:{amount}")
+                                    if not _is_blank(times_v):
+                                        segs.append(f"课次:{times_v}")
+                                    msg = " ".join(segs) if segs else "记录"
+                                    tail = f" 备注:{memo}" if not _is_blank(memo) else ""
+                                    print(f"  {msg}{tail}")
                             
                             # 调试输出：课时统计 + 最近变动字典
                             lesson_info = {
@@ -842,7 +889,7 @@ def main() -> None:
                                 "giveTimes": item.get("giveTimes")
                             }
                             income_dt = _parse_income_dt(cli_income_date) if cli_income_date else None
-                            nearest_log = _select_log_by_times_or_nearest(income_dt, logs, cli_times)
+                            nearest_log = _select_log_by_times_or_nearest(income_dt, filtered_logs, cli_times)
                             nearest_dict = None
                             if nearest_log:
                                 nearest_dict = {
