@@ -1074,27 +1074,38 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
         else:
             print(f"  - {it}")
     # 名称匹配逻辑已停用，改为基于日志(type含“续费”/“缴费”)与表格课次(times)匹配
+    # 1) 名称匹配用于决定新建 vs 续费
     target = None
+    if fee_name:
+        nm = str(fee_name).strip()
+        for it in charges:
+            cn = (it.get("chargeName") or "")
+            if _contains_ignore_case(nm, cn) or _contains_ignore_case(cn, nm):
+                target = it
+                break
+    # 2) 课次匹配用于判断是否已录入系统（避免重复录入）
     rec_times_int = _to_int_ex(rec.get("课次"))
     start_iso = _to_iso_z(rec.get("收入日期"))
     end_iso = _now_iso_z()
     logs_range = _fetch_charge_logs_internal(ticket, str(eid), start_iso, end_iso)
-    for it in charges:
-        if not isinstance(it, dict):
-            continue
-        cid = it.get("chargeId") or it.get("id")
-        if not cid:
-            continue
-        logs_for_charge = [lg for lg in logs_range if str(lg.get("chargeId") or "") == str(cid)]
-        for lg in logs_for_charge:
-            t = str(lg.get("type") or "")
-            if (("续费" in t) or ("缴费" in t)):
-                ti = _to_int_ex(lg.get("times"))
-                if (rec_times_int is not None) and (ti == rec_times_int):
-                    target = it
-                    break
-        if target:
-            break
+    dup_logs = []
+    for lg in logs_range:
+        t = str(lg.get("type") or "")
+        if (("续费" in t) or ("缴费" in t)):
+            ti = _to_int_ex(lg.get("times"))
+            if (rec_times_int is not None) and (ti == rec_times_int):
+                dup_logs.append(lg)
+    if dup_logs:
+        print(f"[跳过] {name} 续费：区间内已存在相同课次的费用记录，避免重复录入")
+        upd = globals().get("update_dbt")
+        if upd:
+            try:
+                _write_system_change_from_logs(rec, dup_logs, (fee_name or "费用"))
+                upd(data={"_rid": rec.get("_rid"), "是否录入系统": 1}, sheet_name="收入管理")
+            except Exception as e:
+                print(f"[调试] 更新是否录入系统失败: {e}")
+        return
+    # 3) 未发现重复，按名称匹配结果决定续费或新建
     if not target:
         print(f"[信息] {name} 续费：未找到匹配费用，改为创建新费用")
         parents = _fetch_parent_ids(ticket, str(eid))
@@ -1115,17 +1126,6 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"))
         return
     charge_id = target.get("chargeId") or target.get("id")
-    refill_exists = any((("续费" in str(lg.get("type") or "")) or ("缴费" in str(lg.get("type") or ""))) for lg in logs_range)
-    if refill_exists:
-        print(f"[跳过] {name} 续费：区间内已存在续费记录")
-        upd = globals().get("update_dbt")
-        if upd:
-            try:
-                _write_system_change_from_logs(rec, logs_range, (target.get("chargeName") or charge_id))
-                upd(data={"_rid": rec.get("_rid"), "是否录入系统": 1}, sheet_name="收入管理")
-            except Exception as e:
-                print(f"[调试] 更新是否录入系统失败: {e}")
-        return
     parents = _fetch_parent_ids(ticket, str(eid))
     payer = None
     for p in parents:
