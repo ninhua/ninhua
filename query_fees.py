@@ -445,7 +445,7 @@ def main() -> None:
             try:
                 # 尝试从“收入管理”数据表读取姓名、收入日期、是否录入系统、课次列
                 dbt_func = globals().get("dbt")
-                df = dbt_func(field=["编号", "姓名", "收入日期", "是否录入系统", "课次", "费用名称"], sheet_name="收入管理")
+                df = dbt_func(field=["编号", "姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"], sheet_name="收入管理")
                 print(f"[调试] 数据表内容:\n{df}")
                 records = []
                 for _rid, row in df.iterrows():
@@ -457,6 +457,7 @@ def main() -> None:
                         "是否录入系统": row.get("是否录入系统"),
                         "课次": row.get("课次"),
                         "费用名称": _to_str(row.get("费用名称")),
+                        "新/老生": _to_str(row.get("新/老生")),
                     })
                 
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
@@ -549,6 +550,7 @@ def main() -> None:
                 
                 print(f"找到 {len(records)} 条待处理记录...")
                 all_results = []
+                experience_notes = {}
                 for rec in records:
                     name = rec.get("姓名")
                     income_date = rec.get("收入日期")
@@ -556,6 +558,11 @@ def main() -> None:
                     entered_flag = rec.get("是否录入系统")
                     target_times = rec.get("课次")
                     sheet_charge_name = rec.get("费用名称")
+                    student_type = str(rec.get("新/老生") or "").strip()
+                    if student_type == "体验":
+                        print(f"[跳过] {name} 行：新/老生=体验，不进行搜索")
+                        experience_notes[rid] = "体验生不录系统"
+                        continue
                     if not (str(entered_flag).strip() == "0" or entered_flag == 0):
                         print(f"[跳过] {name} 行：是否录入系统={entered_flag}")
                         continue
@@ -738,11 +745,14 @@ def main() -> None:
                         rec_times_int = _to_int(rec.get("课次"))
                         # 准备更新字典：若有系统变动，写入“系统变动”字段；是否录入按匹配决定
                         update_item = {"_rid": rid}
-                        if parts:
+                        exp_msg = experience_notes.get(rid)
+                        if exp_msg:
+                            update_item["系统变动"] = exp_msg
+                        elif parts:
                             md = "\n\n".join(parts)  # 费用块之间空一行
                             update_item["系统变动"] = md
                         # 仅当系统中存在与表格相同的课次时才设置“是否录入系统”为1
-                        if rec_times_int is not None and rec_times_int in sys_times_sorted:
+                        if not experience_notes.get(rid) and rec_times_int is not None and rec_times_int in sys_times_sorted:
                             update_item["是否录入系统"] = 1
                         # 仅当确有需要更新的字段时才推送
                         if len(update_item.keys()) > 1:
