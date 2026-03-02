@@ -1055,7 +1055,23 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
                 target = it
                 break
     if not target:
-        print(f"[跳过] {name} 续费：未找到匹配费用")
+        print(f"[信息] {name} 续费：未找到匹配费用，改为创建新费用")
+        parents = _fetch_parent_ids(ticket, str(eid))
+        payer = None
+        for p in parents:
+            rel = str(p.get("relationship") or "").strip()
+            if rel in {"妈妈", "父亲", "爸爸"}:
+                payer = p
+                break
+        if not payer and parents:
+            payer = parents[0]
+        courses = _fetch_course_ids(ticket)
+        course_id = _choose_course_id(courses, rec.get("费用名称"))
+        payload_new = _build_new_charge_payload(rec, str(eid), payer or {}, course_id)
+        ret_new = _submit_new_charge(ticket, payload_new)
+        cid_new = ret_new.get("chargeId")
+        if cid_new:
+            _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"))
         return
     charge_id = target.get("chargeId") or target.get("id")
     start_iso = _to_iso_z(rec.get("收入日期"))
