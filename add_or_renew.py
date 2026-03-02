@@ -156,6 +156,10 @@ def _name_of(rec: dict):
 
 
 def _get_ctx():
+    """从 Context['argv'] 中提取首个字典对象作为参数源
+    返回：
+      - 参数字典；若无可用参数则返回 {}
+    """
     try:
         ctx = globals().get("Context")
         if not isinstance(ctx, dict):
@@ -175,6 +179,7 @@ def _get_ctx():
 
 
 def _norm_student_type(val: object) -> str:
+    """标准化“新/老生”字段值，去除列表包裹与首尾空白"""
     s = "" if val is None else str(val).strip()
     if s.startswith("[") and s.endswith("]"):
         inner = s[1:-1].strip().strip("'").strip('"')
@@ -182,12 +187,14 @@ def _norm_student_type(val: object) -> str:
     return s
 
 def _first(v):
+    """返回列表/元组的第一个元素；否则原样返回"""
     if isinstance(v, (list, tuple)) and v:
         return v[0]
     return v
 
 
 def _is_blank(val) -> bool:
+    """判空工具：支持 None/空串/NaN/'null'/'none'"""
     if val is None:
         return True
     if isinstance(val, float):
@@ -204,6 +211,7 @@ def _is_blank(val) -> bool:
     return False
 
 def _extract_date_str(val: object) -> str:
+    """将日期字段提取为纯字符串（去除列表包裹/Null 值）"""
     s = "" if val is None else str(val).strip()
     if s.lower() in {"nan", "none", "null"}:
         return ""
@@ -212,6 +220,7 @@ def _extract_date_str(val: object) -> str:
     return s
 
 def _to_ms(date_str: str) -> int | None:
+    """将 'YYYY/MM/DD' 或等价格式转为毫秒时间戳"""
     try:
         from datetime import datetime
         s = _extract_date_str(date_str).replace(".", "/").replace("-", "/")
@@ -221,15 +230,18 @@ def _to_ms(date_str: str) -> int | None:
         return None
 
 def _now_ms() -> int:
+    """获取当前 UTC 毫秒时间戳"""
     from datetime import datetime
     return int(datetime.utcnow().timestamp() * 1000)
 
 def _now_str_dots() -> str:
+    """获取当前日期字符串：YYYY.MM.DD"""
     from datetime import datetime
     dt = datetime.now()
     return dt.strftime("%Y.%m.%d")
 
 def _normalize_pay_way(s: object) -> str:
+    """标准化支付方式：微信/支付宝/现金/其他"""
     v = (str(s).strip() if s is not None else "")
     if v.lower() in {"nan", "none", "null", ""}:
         return ""
@@ -238,11 +250,13 @@ def _normalize_pay_way(s: object) -> str:
     return "其他"
 
 def _contains_ignore_case(a: str, b: str) -> bool:
+    """忽略大小写的包含判断：a 是否包含于 b"""
     if a is None or b is None:
         return False
     return str(a).lower() in str(b).lower()
 
 def _choose_course_id(course_list: list, fee_name: str) -> str | None:
+    """根据费用/课程名称在课程列表中选择匹配的 courseId"""
     nm = str(fee_name or "").strip()
     for it in course_list:
         if not isinstance(it, dict):
@@ -254,6 +268,7 @@ def _choose_course_id(course_list: list, fee_name: str) -> str | None:
     return None
 
 def _to_plain(val):
+    """将列表/集合/字符串包裹的值提取为纯文本"""
     if val is None:
         return ""
     if isinstance(val, (list, tuple, set)):
@@ -274,6 +289,7 @@ def _to_plain(val):
     return s
 
 def _to_int_ex(val):
+    """鲁棒整数解析：支持 [50]、'50.0'、单元素容器、NaN 等"""
     try:
         if val is None:
             return None
@@ -315,6 +331,7 @@ def _to_int_ex(val):
         return None
 
 def _to_float_ex(val):
+    """鲁棒浮点解析：支持单元素容器与 '[12.3]' 字符串"""
     try:
         if val is None:
             return None
@@ -349,6 +366,13 @@ def _to_float_ex(val):
 
 
 def _create_student_archive(ticket: str, rec: dict) -> Optional[dict]:
+    """为新生创建学员档案（newEnroll）
+    输入：
+      - ticket: 登录票据
+      - rec: 表格行数据（需提供 姓名、电话 等）
+    返回：
+      - 包含 enrollId 的字典或 None（失败）
+    """
     name = str(rec.get("姓名") or "").strip()
     phone = rec.get("电话")
     if _is_blank(phone):
@@ -1049,14 +1073,28 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             print(f"  - 费用名称: {cn} | 费用ID: {cid} | 剩余课时: {rt}")
         else:
             print(f"  - {it}")
+    # 名称匹配逻辑已停用，改为基于日志(type含“续费”/“缴费”)与表格课次(times)匹配
     target = None
-    if fee_name:
-        nm = str(fee_name).strip()
-        for it in charges:
-            cn = (it.get("chargeName") or "")
-            if _contains_ignore_case(nm, cn) or _contains_ignore_case(cn, nm):
-                target = it
-                break
+    rec_times_int = _to_int_ex(rec.get("课次"))
+    start_iso = _to_iso_z(rec.get("收入日期"))
+    end_iso = _now_iso_z()
+    logs_range = _fetch_charge_logs_internal(ticket, str(eid), start_iso, end_iso)
+    for it in charges:
+        if not isinstance(it, dict):
+            continue
+        cid = it.get("chargeId") or it.get("id")
+        if not cid:
+            continue
+        logs_for_charge = [lg for lg in logs_range if str(lg.get("chargeId") or "") == str(cid)]
+        for lg in logs_for_charge:
+            t = str(lg.get("type") or "")
+            if (("续费" in t) or ("缴费" in t)):
+                ti = _to_int_ex(lg.get("times"))
+                if (rec_times_int is not None) and (ti == rec_times_int):
+                    target = it
+                    break
+        if target:
+            break
     if not target:
         print(f"[信息] {name} 续费：未找到匹配费用，改为创建新费用")
         parents = _fetch_parent_ids(ticket, str(eid))
@@ -1077,9 +1115,6 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"))
         return
     charge_id = target.get("chargeId") or target.get("id")
-    start_iso = _to_iso_z(rec.get("收入日期"))
-    end_iso = _now_iso_z()
-    logs_range = _fetch_charge_logs_internal(ticket, str(eid), start_iso, end_iso)
     refill_exists = any((("续费" in str(lg.get("type") or "")) or ("缴费" in str(lg.get("type") or ""))) for lg in logs_range)
     if refill_exists:
         print(f"[跳过] {name} 续费：区间内已存在续费记录")

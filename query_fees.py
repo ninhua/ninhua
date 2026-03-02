@@ -207,6 +207,12 @@ def _parse_log_dt(date_str: str):
 
 
 def _nearest_log_after(start_dt, logs: list, only_modify: bool = False):
+    """从费用日志中选择最近的一条
+    规则：
+      - 若 only_modify=True，仅考虑 type=='修改'
+      - 若提供 start_dt：优先选择大于等于 start_dt 的最小时间；否则选择时间差绝对值最近的
+      - 若未提供 start_dt：返回首条或首个修改记录
+    """
     if not logs:
         return None
     if not start_dt:
@@ -312,6 +318,7 @@ def _to_str(val):
 
 
 def _is_blank(val) -> bool:
+    """判空工具：支持 None、空串、'nan'/'none'/'null' 字符串与 NaN"""
     if val is None:
         return True
     if isinstance(val, float):
@@ -328,6 +335,10 @@ def _is_blank(val) -> bool:
 
 
 def _select_log_by_times_or_nearest(start_dt, logs: list, target_times):
+    """按课次优先匹配日志，否则退化为最近日志
+    - 若 target_times 可解析为整数：优先匹配 times==target_times 的日志（多条时取距离 start_dt 最近）
+    - 否则：调用 _nearest_log_after 选择最近的一条
+    """
     # 优先：找到 times 等于目标课次的记录；多条时选择离收入日期最近的一条
     ti = _to_int(target_times)
     if ti is not None:
