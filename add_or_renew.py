@@ -21,6 +21,7 @@ import gzip
 import urllib.request
 import urllib.error
 from typing import Optional
+import time
 
 
 # 兼容 WPS：支持 Context['argv'] 传参
@@ -1347,7 +1348,20 @@ def main() -> None:
         is_wps = "dbt" in globals() or "dbt" in locals()
         if is_wps:
             dbt_func = globals().get("dbt")
-            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理")
+            ctx = _get_ctx()
+            ctx_name = _first(ctx.get("name") or ctx.get("姓名") or args.name)
+            condition = None
+            if ctx_name:
+                condition = {
+                    "mode": "AND",
+                    "criteria": [
+                        {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
+                    ],
+                }
+            if condition:
+                df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理", condition=condition)
+            else:
+                df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理")
             records = []
             for _rid, row in df.iterrows():
                 records.append({
@@ -1367,9 +1381,8 @@ def main() -> None:
                     "备注": _to_plain(row.get("备注")),
                     "收入日期": _extract_date_str(row.get("收入日期"))
                 })
-            ctx = _get_ctx()
             target_id = _first(ctx.get("id") or ctx.get("_rid"))
-            target_name = _first(ctx.get("name") or ctx.get("姓名") or args.name)
+            target_name = ctx_name
             if target_id:
                 records = [r for r in records if str(r.get("_rid")).strip() == str(target_id).strip()]
                 records = [r for r in records if str(r.get("_rid")).strip() == str(target_id).strip()]
@@ -1377,6 +1390,11 @@ def main() -> None:
                 nm = str(target_name).strip()
                 records = [r for r in records if (r.get("姓名") and str(r.get("姓名")).strip() == nm)]
             for rec in records:
+                if not ctx_name:
+                    try:
+                        time.sleep(3)
+                    except Exception:
+                        pass
                 try:
                     print("[调试] 表格数据:", json.dumps(rec, ensure_ascii=False))
                 except Exception:

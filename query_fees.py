@@ -22,6 +22,7 @@ import argparse
 import gzip
 import json
 import os
+import time
 import sys
 import urllib.request
 import urllib.error
@@ -456,7 +457,24 @@ def main() -> None:
             try:
                 # 尝试从“收入管理”数据表读取姓名、收入日期、是否录入系统、课次列
                 dbt_func = globals().get("dbt")
-                df = dbt_func(field=[ "姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"], sheet_name="收入管理")
+                ctx_args = _get_context_args()
+                ctx_name = ctx_args.get("name")
+                condition = None
+                if ctx_name:
+                    condition = {
+                        "mode": "AND",
+                        "criteria": [
+                            {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
+                        ],
+                    }
+                if condition:
+                    df = dbt_func(
+                        field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"],
+                        sheet_name="收入管理",
+                        condition=condition,
+                    )
+                else:
+                    df = dbt_func(field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"], sheet_name="收入管理")
                 print(f"[调试] 数据表内容:\n{df}")
                 records = []
                 for _rid, row in df.iterrows():
@@ -471,7 +489,7 @@ def main() -> None:
                     })
                 
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
-                ctx_args = _get_context_args()
+                ctx_args = ctx_args or _get_context_args()
                 print(f"[调试] Context['argv']: {ctx_args}")
                 ctx_rid = ctx_args.get("id")
                 print(f"[调试] Context['argv'] 记录ID: {ctx_rid}")
@@ -561,7 +579,13 @@ def main() -> None:
                 print(f"找到 {len(records)} 条待处理记录...")
                 all_results = []
                 experience_notes = {}
+                reason_by_rid = {}
                 for rec in records:
+                    if not ctx_name:
+                        try:
+                            time.sleep(3)
+                        except Exception:
+                            pass
                     name = rec.get("姓名")
                     income_date = rec.get("收入日期")
                     rid = rec.get("_rid")
@@ -590,10 +614,15 @@ def main() -> None:
                     search_res = search_charge_info(ticket, str(name))
                     if not search_res:
                         print(f"  [调试] 未找到学员信息")
+                        reason_by_rid[rid] = "未找到学员信息"
                         continue
                         
                     seen_pairs = set()
                     logs_cache = {}
+                    found_any_change = False
+                    had_any_enroll = False
+                    had_any_logs = False
+                    had_any_filtered_logs = False
                     for item in search_res:
                         enrollId = item.get("enrollId")
                         chargeId = item.get("chargeId")
@@ -609,6 +638,7 @@ def main() -> None:
                         seen_pairs.add(key_pair)
                         
                         print(f"  [调试] 找到 enrollId: {enrollId} 费用: {chargeName or chargeId}")
+                        had_any_enroll = True
                         
                         if enrollId not in logs_cache:
                             logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=str(income_date) if income_date else None)
@@ -620,6 +650,10 @@ def main() -> None:
                             t = str(lg.get("type") or "")
                             if ("续费" in t) or ("缴费" in t):
                                 filtered_logs.append(lg)
+                        if all_logs:
+                            had_any_logs = True
+                        if filtered_logs:
+                            had_any_filtered_logs = True
                         
                         if all_logs:
                             print(f"  [调试] 找到 {len(all_logs)} 条费用记录(全部):")
@@ -685,6 +719,7 @@ def main() -> None:
                             # 组装系统课次列表与表格课次的调试信息
                             sys_times_list = sorted({ti for ti in (_to_int(lg.get("times")) for lg in charge_logs) if ti is not None})
                             rec_times_int = _to_int(target_times)
+                            found_any_change = True
                             print("[调试字典]", json.dumps({
                                 "姓名": name,
                                 "收入日期": income_date,
@@ -708,6 +743,16 @@ def main() -> None:
                             "最近变动": nearest_dict,
                             "_rid": rid
                         })
+                    # 若该行没有任何可写入的变动，记录原因
+                    if rid not in reason_by_rid and not found_any_change:
+                        if not had_any_enroll:
+                            reason_by_rid[rid] = "未找到学员信息"
+                        elif not had_any_logs:
+                            reason_by_rid[rid] = "该时间段后无费用记录"
+                        elif not had_any_filtered_logs:
+                            reason_by_rid[rid] = "无续费/缴费类费用记录"
+                        else:
+                            reason_by_rid[rid] = "未找到最近变动记录"
                 
                 if args.json:
                     # 转换 datetime 对象以支持 JSON 序列化
@@ -782,6 +827,11 @@ def main() -> None:
                         elif parts:
                             md = "\n\n".join(parts)  # 费用块之间空一行
                             update_item["系统变动"] = md
+                        else:
+                            # 没有系统变动时写入原因（若有）
+                            reason_msg = reason_by_rid.get(rid)
+                            if reason_msg:
+                                update_item["系统变动"] = f"- 未找到系统变动\n  - 原因: {reason_msg}"
                         # 仅当系统中存在与表格相同的课次时才设置“是否录入系统”为1
                         if not experience_notes.get(rid) and rec_times_int is not None and rec_times_int in sys_times_sorted:
                             update_item["是否录入系统"] = 1
