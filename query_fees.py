@@ -591,6 +591,8 @@ def main() -> None:
                 all_results = []
                 experience_notes = {}
                 reason_by_rid = {}
+                status_by_rid = {}  # {rid: {"name": 姓名, "recorded": bool, "reason": str}}
+                name_by_rid_map = {rec.get("_rid"): rec.get("姓名") for rec in records}
                 for rec in records:
                     if not ctx_name:
                         try:
@@ -754,6 +756,9 @@ def main() -> None:
                                 if ti is not None:
                                     sys_times_set.add(ti)
                             update_item = {"_rid": rid}
+                            rec_times_int = _to_int(target_times)
+                            rec_flag = False
+                            rec_reason = None
                             if nearest_dict:
                                 title = (chargeName or nearest_dict.get("chargeId") or "").strip()
                                 if title:
@@ -777,13 +782,19 @@ def main() -> None:
                                         lines.append(f"  - 摘要: {memo[:120]}")
                                     update_item["系统变动"] = "\n".join(lines)
                                     # 是否录入系统置1（表格课次命中系统课次）
-                                    rec_times_int = _to_int(target_times)
                                     if rec_times_int is not None and rec_times_int in sys_times_set:
                                         update_item["是否录入系统"] = 1
+                                        rec_flag = True
+                                        rec_reason = "课次匹配"
+                                    else:
+                                        rec_flag = False
+                                        rec_reason = "未命中系统课次"
                             else:
                                 # 写入原因
                                 reason_msg = "未找到最近变动记录"
                                 update_item["系统变动"] = f"- 未找到系统变动\n  - 原因: {reason_msg}"
+                                rec_flag = False
+                                rec_reason = "未找到最近变动记录"
                             if len(update_item.keys()) > 1:
                                 try:
                                     time.sleep(0.3)
@@ -793,6 +804,7 @@ def main() -> None:
                                     upd_func([update_item], sheet_name="收入管理")
                                     who = name or ""
                                     print(f"[{_now_str()}] [写入] 已更新 1 行系统变动 ({who})")
+                                    status_by_rid[rid] = {"name": who, "recorded": rec_flag, "reason": rec_reason or ""}
                                 except Exception as e:
                                     print(f"[{_now_str()}] [写入失败] {e}", file=sys.stderr)
                             else:
@@ -811,6 +823,32 @@ def main() -> None:
                             reason_by_rid[rid] = "无续费/缴费类费用记录"
                         else:
                             reason_by_rid[rid] = "未找到最近变动记录"
+                # 将未写入状态但有原因的行加入汇总
+                for rid, msg in reason_by_rid.items():
+                    if rid not in status_by_rid:
+                        nm = name_by_rid_map.get(rid) or ""
+                        status_by_rid[rid] = {"name": nm, "recorded": False, "reason": msg}
+                # 打印“已录入系统”汇总表（单一处输出）
+                if status_by_rid:
+                    # 聚合到姓名维度，保留第一个原因
+                    recorded_map = {}
+                    unrecorded_map = {}
+                    for v in status_by_rid.values():
+                        nm = (v.get("name") or "").strip()
+                        if not nm:
+                            continue
+                        if v.get("recorded"):
+                            if nm not in recorded_map:
+                                recorded_map[nm] = v.get("reason") or "课次匹配"
+                        else:
+                            if nm not in unrecorded_map:
+                                unrecorded_map[nm] = v.get("reason") or "未命中系统课次"
+                    print(f"\n[{_now_str()}] [已录入系统] 汇总")
+                    print("姓名 | 状态 | 原因")
+                    for nm, rs in recorded_map.items():
+                        print(f"{nm} | 已录入 | {rs}")
+                    for nm, rs in unrecorded_map.items():
+                        print(f"{nm} | 未录入 | {rs}")
                 
                 if args.json:
                     # 转换 datetime 对象以支持 JSON 序列化
@@ -902,13 +940,10 @@ def main() -> None:
                         print("[写入] 本次无匹配费用，未更新任何行")
                     else:
                         try:
-                            print(updates)
+                            #print(updates)
                             upd_func(updates,sheet_name="收入管理")
                             print(f"[写入] 已更新 {len(updates)} 行系统变动")
-                            for u in updates:
-                                rid = u.get("_rid")
-                                nm = name_by_rid.get(rid, "")
-                                print(f"[已录入系统] {nm}")
+                            # 批量分支不再重复输出“已录入系统”汇总，避免重复
                         except Exception as e:
                             print(f"[写入失败] {e}", file=sys.stderr)
             except Exception as e:
