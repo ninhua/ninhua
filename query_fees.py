@@ -29,6 +29,12 @@ import urllib.error
 from datetime import datetime
 import math
 
+def _now_str():
+    try:
+        return datetime.now().strftime("%H:%M:%S")
+    except Exception:
+        return ""
+
 
 # 初始化 Context 以支持参数传递适配 (模仿 WPS 环境)
 if "Context" not in globals():
@@ -459,7 +465,6 @@ def main() -> None:
                 dbt_func = globals().get("dbt")
                 ctx_args = _get_context_args()
                 ctx_name = ctx_args.get("name")
-                condition = None
                 if ctx_name:
                     condition = {
                         "mode": "AND",
@@ -467,15 +472,21 @@ def main() -> None:
                             {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
                         ],
                     }
-                if condition:
-                    df = dbt_func(
-                        field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"],
-                        sheet_name="收入管理",
-                        condition=condition,
-                    )
                 else:
-                    df = dbt_func(field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"], sheet_name="收入管理")
-                print(f"[调试] 数据表内容:\n{df}")
+                    condition = {
+                        "mode": "AND",
+                        "criteria": [
+                            {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
+                            {"field": "姓名", "op": "NotEmpty", "values": []},
+                            {"field": "新/老生", "op": "NotEqu", "values": ["体验"]},
+                        ],
+                    }
+                df = dbt_func(
+                    field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"],
+                    sheet_name="收入管理",
+                    condition=condition,
+                )
+                print(f"[{_now_str()}] [调试] 数据表内容:\n{df}")
                 records = []
                 for _rid, row in df.iterrows():
                     records.append({
@@ -490,7 +501,7 @@ def main() -> None:
                 
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
                 ctx_args = ctx_args or _get_context_args()
-                print(f"[调试] Context['argv']: {ctx_args}")
+                print(f"[{_now_str()}] [调试] Context['argv']: {ctx_args}")
                 ctx_rid = ctx_args.get("id")
                 print(f"[调试] Context['argv'] 记录ID: {ctx_rid}")
                 ctx_name = ctx_args.get("name")
@@ -508,9 +519,9 @@ def main() -> None:
                                 rec["课次"] = ctx_times
                             filtered.append(rec)
                     records = filtered
-                    print(f"[调试] 使用 Context['argv'] 按记录ID筛选: id={ctx_rid}, 覆盖日期={ctx_start}, 覆盖课次={ctx_times}")
+                    print(f"[{_now_str()}] [调试] 使用 Context['argv'] 按记录ID筛选: id={ctx_rid}, 覆盖日期={ctx_start}, 覆盖课次={ctx_times}")
                     if not records:
-                        print(f"[信息] 未在表格中找到记录ID: {ctx_rid}")
+                        print(f"[{_now_str()}] [调试] 未在表格中找到记录ID: {ctx_rid}")
                         return
                 # 若未传入记录ID，仅传入姓名则按姓名筛选；表内未找到时只做在线查询不写回
                 if not ctx_rid and ctx_name:
@@ -524,9 +535,9 @@ def main() -> None:
                                 rec["课次"] = ctx_times
                             filtered.append(rec)
                     records = filtered
-                    print(f"[调试] 使用 Context['argv'] 覆盖: 姓名={ctx_name}, 收入日期={ctx_start}, 课次={ctx_times}")
+                    print(f"[{_now_str()}] [调试] 使用 Context['argv'] 覆盖: 姓名={ctx_name}, 收入日期={ctx_start}, 课次={ctx_times}")
                     if not records:
-                        print(f"[调试] 未在表格中找到姓名: {ctx_name}，仅执行查询不更新表格")
+                        print(f"[{_now_str()}] [调试] 未在表格中找到姓名: {ctx_name}，仅执行查询不更新表格")
                         search_res = search_charge_info(ticket, str(ctx_name))
                         if args.json:
                             print(json.dumps(search_res, ensure_ascii=False, indent=2))
@@ -551,7 +562,7 @@ def main() -> None:
                                             logs_cache[enrollId] = get_charge_logs(ticket, enrollId, start_date_str=ctx_start)
                                         logs_all = logs_cache[enrollId]
                                         logs = [log for log in logs_all if (not chargeId) or log.get("chargeId") == chargeId]
-                                        print(f"--- 费用操作记录 ({ctx_name}) 费用: {chargeName or chargeId} ---")
+                                        print(f"[{_now_str()}] --- 费用操作记录 ({ctx_name}) 费用: {chargeName or chargeId} ---")
                                         if not logs:
                                             print("  没有找到费用记录。")
                                         for log in logs:
@@ -571,12 +582,12 @@ def main() -> None:
                                                 segs.append(f"课次:{times_v}")
                                             msg = " ".join(segs) if segs else "记录"
                                             tail = f" 备注:{memo}" if not _is_blank(memo) else ""
-                                            print(f"  {msg}{tail}")
+                                            print(f"[{_now_str()}]   {msg}{tail}")
                                 else:
                                     print(f"收到非字典格式数据: {item}")
                         return
                 
-                print(f"找到 {len(records)} 条待处理记录...")
+                print(f"[{_now_str()}] 找到 {len(records)} 条待处理记录...")
                 all_results = []
                 experience_notes = {}
                 reason_by_rid = {}
@@ -609,11 +620,11 @@ def main() -> None:
                     
                     if not name: continue
                     
-                    print(f"\n[调试] 正在处理: {name} (收入日期: {income_date})")
+                    print(f"\n[{_now_str()}] [调试] 正在处理: {name} (收入日期: {income_date})")
                 
                     search_res = search_charge_info(ticket, str(name))
                     if not search_res:
-                        print(f"  [调试] 未找到学员信息")
+                        print(f"[{_now_str()}]   [调试] 未找到学员信息")
                         reason_by_rid[rid] = "未找到学员信息"
                         continue
                         
@@ -656,7 +667,7 @@ def main() -> None:
                             had_any_filtered_logs = True
                         
                         if all_logs:
-                            print(f"  [调试] 找到 {len(all_logs)} 条费用记录(全部):")
+                            print(f"[{_now_str()}]   [调试] 找到 {len(all_logs)} 条费用记录(全部):")
                             for log in all_logs:
                                 date = log.get('createDate')
                                 l_type = log.get('type')
@@ -674,11 +685,11 @@ def main() -> None:
                                     segs.append(f"课次:{times_v}")
                                 msg = " ".join(segs) if segs else "记录"
                                 tail = f" | {memo}" if memo else ""
-                                print(f"    - {msg}{tail}")
+                                print(f"[{_now_str()}]     - {msg}{tail}")
                         else:
-                            print(f"  [调试] 该时间段后无费用记录")
+                            print(f"[{_now_str()}]   [调试] 该时间段后无费用记录")
                         if filtered_logs:
-                            print(f"  [调试] 已筛选费用记录(按 type 包含'续费'或'缴费'): {len(filtered_logs)} 条")
+                            print(f"[{_now_str()}]   [调试] 已筛选费用记录(按 type 包含'续费'或'缴费'): {len(filtered_logs)} 条")
                             for log in filtered_logs:
                                 date = log.get('createDate')
                                 l_type = log.get('type')
@@ -696,7 +707,7 @@ def main() -> None:
                                     segs.append(f"课次:{times_v}")
                                 msg = " ".join(segs) if segs else "记录"
                                 tail = f" | {memo}" if memo else ""
-                                print(f"    - {msg}{tail}")
+                                print(f"[{_now_str()}]     - {msg}{tail}")
                             
                         lesson_info = {
                             "totalTimes": item.get("totalTimes"),
@@ -720,29 +731,76 @@ def main() -> None:
                             sys_times_list = sorted({ti for ti in (_to_int(lg.get("times")) for lg in charge_logs) if ti is not None})
                             rec_times_int = _to_int(target_times)
                             found_any_change = True
-                            print("[调试字典]", json.dumps({
-                                "姓名": name,
-                                "收入日期": income_date,
-                                "enrollId": enrollId,
-                                "费用名称": chargeName,
-                                "课时统计": lesson_info,
-                                "最近变动": nearest_dict,
-                                "系统课次列表": sys_times_list,
-                                "表格课次": rec_times_int
-                            }, ensure_ascii=False, indent=2))
+                            # print(f"[{_now_str()}] [调试字典] " + json.dumps({
+                            #     "姓名": name,
+                            #     "收入日期": income_date,
+                            #     "enrollId": enrollId,
+                            #     "费用名称": chargeName,
+                            #     "课时统计": lesson_info,
+                            #     "最近变动": nearest_dict,
+                            #     "系统课次列表": sys_times_list,
+                            #     "表格课次": rec_times_int
+                            # }, ensure_ascii=False, indent=2))
                         else:
-                            print("  [调试] 未找到最近变动记录")
+                            print(f"[{_now_str()}]   [调试] 未找到最近变动记录")
                         
-                        all_results.append({
-                            "姓名": name,
-                            "收入日期": income_date,
-                            "enrollId": enrollId,
-                            "费用名称": chargeName,
-                            "课时详情": lesson_info,
-                            "费用记录": filtered_logs,
-                            "最近变动": nearest_dict,
-                            "_rid": rid
-                        })
+                        # 即时写回当前行，避免内存累积
+                        upd_func = globals().get("update_dbt")
+                        if upd_func:
+                            # 系统课次集合
+                            sys_times_set = set()
+                            for lg in (filtered_logs or []):
+                                ti = _to_int(lg.get("times"))
+                                if ti is not None:
+                                    sys_times_set.add(ti)
+                            update_item = {"_rid": rid}
+                            if nearest_dict:
+                                title = (chargeName or nearest_dict.get("chargeId") or "").strip()
+                                if title:
+                                    parts = []
+                                    d = nearest_dict.get("createDate")
+                                    t = nearest_dict.get("type")
+                                    a = nearest_dict.get("amount")
+                                    times_v = nearest_dict.get("times")
+                                    memo = (nearest_dict.get("memo") or "").strip().replace("\n", " ")
+                                    if not _is_blank(d):
+                                        parts.append(f"[{d}]")
+                                    if not _is_blank(t):
+                                        parts.append(t)
+                                    if not _is_blank(a):
+                                        parts.append(f"{a}")
+                                    if not _is_blank(times_v):
+                                        parts.append(f"(课次:{times_v})")
+                                    recent_line = "  - 最近: " + (" ".join(parts) if parts else "")
+                                    lines = [f"- {title}", recent_line]
+                                    if not _is_blank(memo):
+                                        lines.append(f"  - 摘要: {memo[:120]}")
+                                    update_item["系统变动"] = "\n".join(lines)
+                                    # 是否录入系统置1（表格课次命中系统课次）
+                                    rec_times_int = _to_int(target_times)
+                                    if rec_times_int is not None and rec_times_int in sys_times_set:
+                                        update_item["是否录入系统"] = 1
+                            else:
+                                # 写入原因
+                                reason_msg = "未找到最近变动记录"
+                                update_item["系统变动"] = f"- 未找到系统变动\n  - 原因: {reason_msg}"
+                            if len(update_item.keys()) > 1:
+                                try:
+                                    time.sleep(0.3)
+                                except Exception:
+                                    pass
+                                try:
+                                    upd_func([update_item], sheet_name="收入管理")
+                                    who = name or ""
+                                    print(f"[{_now_str()}] [写入] 已更新 1 行系统变动 ({who})")
+                                except Exception as e:
+                                    print(f"[{_now_str()}] [写入失败] {e}", file=sys.stderr)
+                            else:
+                                print(f"[{_now_str()}] [信息] 无需更新: {name} (RID:{rid})")
+                        try:
+                            time.sleep(0.3)
+                        except Exception:
+                            pass
                     # 若该行没有任何可写入的变动，记录原因
                     if rid not in reason_by_rid and not found_any_change:
                         if not had_any_enroll:

@@ -1358,10 +1358,16 @@ def main() -> None:
                         {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
                     ],
                 }
-            if condition:
-                df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理", condition=condition)
             else:
-                df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理")
+                condition = {
+                    "mode": "AND",
+                    "criteria": [
+                        {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
+                        {"field": "姓名", "op": "NotEmpty", "values": []},
+                        {"field": "新/老生", "op": "NotEqu", "values": ["体验"]},
+                    ],
+                }
+            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理", condition=condition)
             records = []
             for _rid, row in df.iterrows():
                 records.append({
@@ -1396,9 +1402,11 @@ def main() -> None:
                     except Exception:
                         pass
                 try:
-                    print("[调试] 表格数据:", json.dumps(rec, ensure_ascii=False))
+                    from datetime import datetime as _dt
+                    print(f"[{_dt.now().strftime('%H:%M:%S')}] [调试] 表格数据:", json.dumps(rec, ensure_ascii=False))
                 except Exception:
-                    print(f"[调试] 表格数据: {rec}")
+                    from datetime import datetime as _dt
+                    print(f"[{_dt.now().strftime('%H:%M:%S')}] [调试] 表格数据: {rec}")
                 _process_record(ticket, rec)
             return
         name = args.name or _get_ctx_name()
