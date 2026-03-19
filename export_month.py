@@ -305,7 +305,7 @@ def main():
     condition = {
         "mode": "AND",
         "criteria": [
-            {"field": "新/老生", "op": "NotEmpty", "values": []},
+            {"field": "新/老生", "op": "Intersected", "values": ["新生","老生","体验"]},
             {"field": "收入日期", "op": "GreaterEquAndLessEqu", "values": [start_str, end_inclusive]},
         ],
     }
@@ -490,11 +490,23 @@ def main():
                 share_amt = _to_float(r.get("提成金额"))
             except Exception:
                 share_amt = 0.0
-            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
+            # 判断是否为“100元4次”特殊记录（剔除出常规统计）
+            try:
+                _real_amt_chk = _to_float(r.get("实收金额"))
+            except Exception:
+                _real_amt_chk = 0.0
+            try:
+                _keci_raw = r.get("课次")
+                _keci_val = int(float(str(_keci_raw))) if str(_keci_raw).strip() != "" else None
+            except Exception:
+                _keci_val = None
+            _is_special = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
+            if not _is_special:
+                teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str(r.get("校区") or "").strip()
             campus = campus_raw.split("、")[0].strip() if campus_raw else ""
             tct = teacher_campus_totals.setdefault(nm, {})
-            if campus:
+            if campus and not _is_special:
                 tct[campus] = tct.get(campus, 0.0) + share_amt
                 campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
             dets = teacher_details.setdefault(nm, [])
@@ -523,7 +535,8 @@ def main():
                 "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
                 "category": category,
                 "校区": campus,
-                "课次": r.get("课次")
+                "课次": r.get("课次"),
+                "is_special": _is_special
             })
     else:
         # 非 pandas 场景，保守处理
@@ -535,11 +548,22 @@ def main():
                 share_amt = _to_float(r.get("提成金额") if isinstance(r, dict) else 0)
             except Exception:
                 share_amt = 0.0
-            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
+            try:
+                _real_amt_chk = _to_float(r.get("实收金额") if isinstance(r, dict) else 0)
+            except Exception:
+                _real_amt_chk = 0.0
+            try:
+                _keci_raw = r.get("课次") if isinstance(r, dict) else None
+                _keci_val = int(float(str(_keci_raw))) if (_keci_raw is not None and str(_keci_raw).strip() != "") else None
+            except Exception:
+                _keci_val = None
+            _is_special = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
+            if not _is_special:
+                teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str((r.get("校区") if isinstance(r, dict) else "") or "").strip()
             campus = campus_raw.split("、")[0].strip() if campus_raw else ""
             tct = teacher_campus_totals.setdefault(nm, {})
-            if campus:
+            if campus and not _is_special:
                 tct[campus] = tct.get(campus, 0.0) + share_amt
                 campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
             if isinstance(r, dict):
@@ -568,7 +592,8 @@ def main():
                     "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
                     "category": category,
                     "校区": campus,
-                    "课次": r.get("课次")
+                    "课次": r.get("课次"),
+                    "is_special": _is_special
                 })
 
     # 生成汇总 DataFrame
@@ -603,8 +628,8 @@ def main():
                     return datetime.strptime(ds, "%Y/%m/%d")
                 except Exception:
                     return datetime.min
-            # 全部明细按日期排序，用于全局累计与突破标记
-            all_sorted = sorted(dets, key=_sort_key)
+            # 全部明细按日期排序（剔除特殊），用于全局累计与突破标记
+            all_sorted = [d for d in sorted(dets, key=_sort_key) if not d.get("is_special")]
             cum = 0.0
             breakthrough_marked = False
             for d in all_sorted:
@@ -741,12 +766,7 @@ def main():
                         parts.append(f"科目:{d['科目']}")
                     if d.get("校区"):
                         parts.append(f"校区:{d['校区']}")
-                    parts.append(f"课次:{times}")
-                    parts.append(f"原实收:{real_amt}")
-                    parts.append(f"特殊金额:{round(special_base,2)}")
-                    if ratio_str:
-                        parts.append(f"占比:{ratio_str}")
-                    parts.append(f"老师特殊:{teacher_share}")
+                    parts.append("特殊提成:20")
                     lines_for_teacher.append(" ".join(parts))
             if lines_for_teacher:
                 if not special_header_added:
@@ -754,7 +774,7 @@ def main():
                         "提成老师": "",
                         "总成交金额": "",
                         "阶梯提成金额": "",
-                        "备注": "【特殊规则：100元4次按20元/次】"
+                        "备注": "【特殊规则：100元4次固定20元提成】"
                     })
                     special_header_added = True
                 summary_rows.append({
@@ -823,21 +843,32 @@ def main():
             "阶梯提成金额": "",
             "备注": "【校区总和（常规+特殊）】"
         })
-        all_campuses = set(campus_totals.keys()) | set(_special_by_campus.keys())
+        # 重新计算各校区常规提成合计（按“老师整月阶梯比例”）
+        campus_commission_totals2 = {}
+        for nm, tct in teacher_campus_totals.items():
+            t_total = teacher_totals.get(nm, 0.0)
+            rate = 0.05 if t_total >= 10000 else 0.03
+            for c, a in tct.items():
+                campus_commission_totals2[c] = campus_commission_totals2.get(c, 0.0) + a * rate
+        all_campuses = set(campus_totals.keys()) | set(_special_by_campus.keys()) | set(campus_commission_totals2.keys())
         for c in sorted(all_campuses):
-            reg = round(campus_totals.get(c, 0.0), 2)
-            spc = round(_special_by_campus.get(c, 0.0), 2)
+            reg = round(campus_totals.get(c, 0.0), 2)  # 常规比例后（实收）
+            comm = round(campus_commission_totals2.get(c, 0.0), 2)  # 常规提成
+            spc = round(_special_by_campus.get(c, 0.0), 2)  # 特殊提成（20/人）
             summary_rows.append({
                 "提成老师": "",
                 "总成交金额": "",
                 "阶梯提成金额": "",
-                "备注": f"{c}: 常规{reg} 特殊{spc} 总和{round(reg+spc,2)}"
+                "备注": f"{c}: 实收{reg} 常规提成{comm} 特殊提成{spc} 提成合计{round(comm+spc,2)}"
             })
+        reg_sum = round(sum(campus_totals.values()), 2)
+        comm_sum = round(sum(campus_commission_totals2.values()), 2)
+        spc_sum = round(sum(_special_by_campus.values()), 2)
         summary_rows.append({
             "提成老师": "",
             "总成交金额": "",
             "阶梯提成金额": "",
-            "备注": f"合计: 常规{round(sum(campus_totals.values()),2)} 特殊{round(sum(_special_by_campus.values()),2)} 总和{round(sum(campus_totals.values())+sum(_special_by_campus.values()),2)}"
+            "备注": f"合计: 实收{reg_sum} 常规提成{comm_sum} 特殊提成{spc_sum} 提成合计{round(comm_sum+spc_sum,2)}"
         })
 
     if summary_rows:
