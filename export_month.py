@@ -1,6 +1,7 @@
 import sys
 import re
 from datetime import datetime, date, timedelta
+import time
 
 try:
     import pandas as pd
@@ -45,6 +46,7 @@ SUBJECT_MAP = {
     "WG": "写作",
     "WH": "数学",
     "eG": "故事会",
+    "gM": "幼小衔接",
 }
 
 OWNER_MAP = {
@@ -236,6 +238,50 @@ def _join_list(val, mapper=None, is_date_list=False):
     # 使用中文顿号连接
     return "、".join(tokens)
 
+def _extract_deposit_sum(text: str) -> float:
+    try:
+        s = str(text or "")
+        cand = set()
+        for m in re.findall(r"(?:定金|订金)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)", s):
+            cand.add(m)
+        for m in re.findall(r"([0-9]+(?:\.[0-9]+)?)\s*元?\s*(?:定金|订金)", s):
+            cand.add(m)
+        for m in re.findall(r"(?:之前|已交|交了|预交|预付)\s*([0-9]+(?:\.[0-9]+)?)\s*元?\s*(?:定金|订金)", s):
+            cand.add(m)
+        total = 0.0
+        for n in cand:
+            try:
+                total += float(n)
+            except Exception:
+                continue
+        return total
+    except Exception:
+        return 0.0
+
+def _name_tokens(name: str) -> list[str]:
+    toks = set()
+    nm = (name or "").strip()
+    if nm:
+        toks.add(nm)
+        toks.add(nm.replace("老师", "").strip())
+        for subj in SUBJECT_MAP.values():
+            if subj and subj in nm:
+                toks.add(nm.replace(subj, "").strip())
+    toks = {t for t in toks if t and len(t) >= 2}
+    return list(toks)
+
+def _find_ratio_in_remark(remark: str, name: str):
+    s = str(remark or "")
+    for tok in _name_tokens(name):
+        try:
+            pat = re.compile(rf"{re.escape(tok)}\s*(\d+(?:\.\d+)?)\s*[%％]")
+            m = pat.search(s)
+            if m:
+                return float(m.group(1))
+        except Exception:
+            continue
+    return None
+
 
 def main():
     ctx = _get_ctx()
@@ -312,46 +358,67 @@ def main():
         owners = [x.strip() for x in owners_str.split("、") if x.strip()]
         remark = str(row.get("备注") or "")
         amount = _to_float(row.get("实收金额"))
+        deposit_sum = _extract_deposit_sum(remark)
+        # 通过备注检测可能出现但未写入“提成归属”的老师
+        detected_in_remark = {}
+        try:
+            # 遍历已知老师名，使用包含式匹配
+            for nm_known in set(list(owners) + list(OWNER_MAP.values())):
+                if not nm_known:
+                    continue
+                val = _find_ratio_in_remark(remark, nm_known)
+                if val is not None:
+                    detected_in_remark[nm_known] = val
+        except Exception:
+            pass
+        # 最终参与分摊的老师集合：来自“提成归属”与备注识别的并集
+        owners_set = list({*owners, *detected_in_remark.keys()})
+        owner_count = len(owners_set)
 
-        # 构建姓名->百分比映射（从备注中提取）
+        # 构建姓名->百分比映射（从备注中提取，支持包含匹配）
         perc_by_name = {}
-        for nm in owners:
+        for nm in owners_set:
             if not nm:
                 continue
             try:
-                # 支持紧邻、空格、任意附加文本；兼容半角/全角百分号；忽略其它括号内容
-                pattern = re.compile(rf"{re.escape(nm)}\s*(\d+(?:\.\d+)?)\s*[%％]")
-                m = pattern.search(remark)
-                if m:
-                    perc_by_name[nm] = float(m.group(1))
+                val = _find_ratio_in_remark(remark, nm)
+                if val is not None:
+                    perc_by_name[nm] = val
             except Exception:
                 continue
 
-        # 单人：默认5%
-        if len(owners) == 1:
-            nm = owners[0]
-            pct = perc_by_name.get(nm, 5.0)
-            ratio_str = f"{pct}%"
-            commission = round(amount * (pct / 100.0), 2)
+        # 单人：默认 100% 计入该老师的成交金额（含定金），忽略备注中的百分比
+        if len(owners_set) == 1:
+            nm = owners_set[0]
+            pct = 100.0
+            ratio_str = "100%"
+            base_total = amount + deposit_sum
+            commission = round(base_total, 2)
             r = row.copy()
             r["提成归属"] = nm
             r["提成比例"] = ratio_str
             r["提成金额"] = commission
+            r["OwnerCount"] = owner_count
+            r["SplitFromMulti"] = False
             split_rows.append(r)
         # 多人：按备注中提取的百分比拆分；若无比例信息则保持原行不拆分
-        elif len(owners) >= 2:
+        elif len(owners_set) >= 2:
             if perc_by_name:
-                for nm in owners:
-                    pct = perc_by_name.get(nm)
-                    if pct is None:
-                        # 未在备注中找到该人的比例，则跳过该人
+                total_pct = sum(perc_by_name.values()) or 0.0
+                for nm in owners_set:
+                    pct_raw = perc_by_name.get(nm)
+                    if pct_raw is None:
                         continue
-                    ratio_str = f"{pct}%"
-                    commission = round(amount * (pct / 100.0), 2)
+                    weight = (pct_raw / total_pct) if total_pct > 0 else 0.0
+                    ratio_str = f"{round(weight*100,2)}%"
+                    base_total = amount + deposit_sum
+                    commission = round(base_total * weight, 2)
                     r = row.copy()
                     r["提成归属"] = nm
                     r["提成比例"] = ratio_str
                     r["提成金额"] = commission
+                    r["OwnerCount"] = owner_count
+                    r["SplitFromMulti"] = True
                     split_rows.append(r)
             else:
                 # 未找到任何比例，保持原行
@@ -380,6 +447,10 @@ def main():
     except Exception:
         pass
 
+    try:
+        time.sleep(0.5)
+    except Exception:
+        pass
     if write_xl_func:
         data_to_write = out_df if pd is not None else out_df
         write_xl_func(
@@ -389,6 +460,268 @@ def main():
             sheet_name=sheet_name,
             book_url=BOOK_URL,
         )
+
+    # 生成“提成汇总”表：提成老师 | 总成交金额 | 阶梯比例 + 下方明细小行（当有多笔或含特殊备注时）
+    try:
+        if pd is not None:
+            df_rows = out_df if isinstance(out_df, pd.DataFrame) else pd.DataFrame(out_df)
+        else:
+            df_rows = out_df
+    except Exception:
+        df_rows = out_df
+
+    teacher_totals = {}
+    teacher_details = {}
+    teacher_campus_totals = {}
+    campus_totals = {}
+
+    def _has_ratio_note(text: str) -> bool:
+        try:
+            return re.search(r"\d+(?:\.\d+)?\s*[%％]", text or "") is not None
+        except Exception:
+            return False
+
+    if pd is not None and isinstance(df_rows, pd.DataFrame):
+        for _, r in df_rows.iterrows():
+            nm = str(r.get("提成归属") or "").strip()
+            if not nm:
+                continue
+            try:
+                share_amt = _to_float(r.get("提成金额"))
+            except Exception:
+                share_amt = 0.0
+            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
+            campus_raw = str(r.get("校区") or "").strip()
+            campus = campus_raw.split("、")[0].strip() if campus_raw else ""
+            tct = teacher_campus_totals.setdefault(nm, {})
+            if campus:
+                tct[campus] = tct.get(campus, 0.0) + share_amt
+                campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
+            dets = teacher_details.setdefault(nm, [])
+            # 分类：个人 vs 与其他老师（对 OwnerCount 做更健壮的判断，并支持 SplitFromMulti 标记）
+            category = "个人"
+            try:
+                oc_raw = r.get("OwnerCount")
+                if oc_raw is not None and str(oc_raw).strip() != "":
+                    oc_val = float(oc_raw)
+                    if oc_val > 1:
+                        category = "与其他老师"
+            except Exception:
+                if bool(r.get("SplitFromMulti")):
+                    category = "与其他老师"
+                elif "、" in str(r.get("提成归属") or ""):
+                    category = "与其他老师"
+            dets.append({
+                "日期": _extract_date_str(r.get("收入日期")) or "",
+                "姓名": str(r.get("姓名") or ""),
+                "科目": str(r.get("科目") or ""),
+                "实收": _to_float(r.get("实收金额")),
+                "比例": str(r.get("提成比例") or ""),
+                "金额": share_amt,
+                "备注": str(r.get("备注") or ""),
+                "定金": _extract_deposit_sum(r.get("备注")),
+                "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
+                "category": category,
+                "校区": campus
+            })
+    else:
+        # 非 pandas 场景，保守处理
+        for r in df_rows:
+            nm = str((r.get("提成归属") if isinstance(r, dict) else "") or "").strip()
+            if not nm:
+                continue
+            try:
+                share_amt = _to_float(r.get("提成金额") if isinstance(r, dict) else 0)
+            except Exception:
+                share_amt = 0.0
+            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
+            campus_raw = str((r.get("校区") if isinstance(r, dict) else "") or "").strip()
+            campus = campus_raw.split("、")[0].strip() if campus_raw else ""
+            tct = teacher_campus_totals.setdefault(nm, {})
+            if campus:
+                tct[campus] = tct.get(campus, 0.0) + share_amt
+                campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
+            if isinstance(r, dict):
+                dets = teacher_details.setdefault(nm, [])
+                category = "个人"
+                try:
+                    oc_raw = r.get("OwnerCount")
+                    if oc_raw is not None and str(oc_raw).strip() != "":
+                        oc_val = float(oc_raw)
+                        if oc_val > 1:
+                            category = "与其他老师"
+                except Exception:
+                    if bool(r.get("SplitFromMulti")):
+                        category = "与其他老师"
+                    elif "、" in str(r.get("提成归属") or ""):
+                        category = "与其他老师"
+                dets.append({
+                    "日期": _extract_date_str(r.get("收入日期")) or "",
+                    "姓名": str(r.get("姓名") or ""),
+                    "科目": str(r.get("科目") or ""),
+                    "实收": _to_float(r.get("实收金额")),
+                    "比例": str(r.get("提成比例") or ""),
+                    "金额": share_amt,
+                    "备注": str(r.get("备注") or ""),
+                    "定金": _extract_deposit_sum(r.get("备注")),
+                    "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
+                    "category": category,
+                    "校区": campus
+                })
+
+    # 生成汇总 DataFrame
+    summary_rows = []
+    for nm in sorted(teacher_totals.keys()):
+        total = teacher_totals[nm]
+        ladder_commission = round(total * (0.05 if total >= 10000 else 0.03), 2)
+        summary_rows.append({
+            "提成老师": nm,
+            "总成交金额": round(total, 2),
+            "阶梯提成金额": ladder_commission,
+        })
+        tct = teacher_campus_totals.get(nm, {})
+        if tct:
+            for c in sorted(tct.keys()):
+                if not c:
+                    continue
+                rate = 0.05 if total >= 10000 else 0.03
+                comm_sub = round(tct[c] * rate, 2)
+                summary_rows.append({
+                    "提成老师": "",
+                    "总成交金额": "",
+                    "阶梯提成金额": "",
+                    "备注": f"【校区】{c} 小计(比例后):{round(tct[c],2)} 提成小计:{comm_sub}"
+                })
+        # 追加明细小行（总累计跨个人与与其他老师）
+        dets = teacher_details.get(nm, [])
+        if dets:
+            def _sort_key(x):
+                ds = x.get("日期") or ""
+                try:
+                    return datetime.strptime(ds, "%Y/%m/%d")
+                except Exception:
+                    return datetime.min
+            # 全部明细按日期排序，用于全局累计与突破标记
+            all_sorted = sorted(dets, key=_sort_key)
+            cum = 0.0
+            breakthrough_marked = False
+            for d in all_sorted:
+                amt = float(d.get("金额") or 0.0)
+                prev = cum
+                cum = round(cum + amt, 2)
+                d["cum"] = cum
+                if (not breakthrough_marked) and prev < 10000 <= cum:
+                    d["breakthrough"] = True
+                    breakthrough_marked = True
+                else:
+                    d["breakthrough"] = False
+            # 分类别打印，但累计与突破基于全局
+            for cat in ["个人", "与其他老师"]:
+                cat_dets = [d for d in all_sorted if d.get("category") == cat]
+                if not cat_dets:
+                    continue
+                for d in cat_dets:
+                    amt = float(d.get("金额") or 0.0)
+                    desc_parts = []
+                    prefix = ("【突破1w】" if d.get("breakthrough") else "") + f"【{cat}】"
+                    if d.get("日期"):
+                        desc_parts.append(f"[{d['日期']}]")
+                    if d.get("姓名"):
+                        desc_parts.append(f"姓名:{d['姓名']}")
+                    if d.get("科目"):
+                        desc_parts.append(f"科目:{d['科目']}")
+                    if d.get("校区"):
+                        desc_parts.append(f"校区:{d['校区']}")
+                    try:
+                        desc_parts.append(f"比例后:{round(amt,2)}")
+                    except Exception:
+                        desc_parts.append(f"比例后:{amt}")
+                    if d.get("比例"):
+                        desc_parts.append(f"占比:{d['比例']}")
+                    dep = float(d.get("定金") or 0.0)
+                    try:
+                        real_amt = float(d.get("实收") or 0.0)
+                    except Exception:
+                        real_amt = 0.0
+                    # 原实收金额
+                    try:
+                        desc_parts.append(f"原实收:{round(real_amt,2)}")
+                    except Exception:
+                        desc_parts.append(f"原实收:{real_amt}")
+                    if dep > 0:
+                        try:
+                            comp_total = round(real_amt + dep, 2)
+                            desc_parts.append(f"构成:{round(real_amt,2)}+{round(dep,2)}={comp_total}")
+                        except Exception:
+                            desc_parts.append(f"构成:{real_amt}+{dep}={real_amt+dep}")
+                        # 定金在同一列标注
+                        try:
+                            desc_parts.append(f"定金:{round(dep,2)}")
+                        except Exception:
+                            desc_parts.append(f"定金:{dep}")
+                    if (d.get("has_ratio") and d.get("备注")):
+                        desc_parts.append(f"备注:{d['备注']}")
+                    desc_parts.append(f"累计:{d.get('cum')}")
+                    summary_rows.append({
+                        "提成老师": "",
+                        "总成交金额": "",
+                        "阶梯提成金额": "",
+                        "备注": f"{prefix} " + " ".join(desc_parts)
+                    })
+    if campus_totals:
+        campus_commission_totals = {}
+        for nm, tct in teacher_campus_totals.items():
+            t_total = teacher_totals.get(nm, 0.0)
+            rate = 0.05 if t_total >= 10000 else 0.03
+            for c, a in tct.items():
+                campus_commission_totals[c] = campus_commission_totals.get(c, 0.0) + a * rate
+        summary_rows.append({
+            "提成老师": "",
+            "总成交金额": "",
+            "阶梯提成金额": "",
+            "备注": "【校区汇总】"
+        })
+        for c in sorted(campus_totals.keys()):
+            comm = round(campus_commission_totals.get(c, 0.0), 2)
+            summary_rows.append({
+                "提成老师": "",
+                "总成交金额": "",
+                "阶梯提成金额": "",
+                "备注": f"{c}: 比例后{round(campus_totals[c],2)} 提成{comm}"
+            })
+        comm_sum = round(sum(campus_commission_totals.values()), 2)
+        summary_rows.append({
+            "提成老师": "",
+            "总成交金额": "",
+            "阶梯提成金额": "",
+            "备注": f"合计: 比例后{round(sum(campus_totals.values()),2)} 提成{comm_sum}"
+        })
+
+    if summary_rows:
+        if pd is not None:
+            cols = ["提成老师", "总成交金额", "阶梯提成金额", "备注"]
+            df_summary = pd.DataFrame(summary_rows, columns=cols)
+            data_to_write = df_summary
+        else:
+            data_to_write = summary_rows
+        summary_sheet = f"提成汇总{start_d.year}-{str(start_d.month).zfill(2)}"
+        try:
+            if delete_xl_func:
+                delete_xl_func(sheet_name=summary_sheet, book_url=BOOK_URL, drop_sheet=True)
+        except Exception:
+            pass
+        try:
+            time.sleep(0.5)
+        except Exception:
+            pass
+        if write_xl_func:
+            write_xl_func(
+                data_to_write,
+                "A1",
+                new_sheet=True,
+                sheet_name=summary_sheet,
+                book_url=BOOK_URL,
+            )
 
 
 if __name__ == "__main__":
