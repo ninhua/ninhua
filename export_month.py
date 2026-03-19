@@ -448,7 +448,7 @@ def main():
         pass
 
     try:
-        time.sleep(0.5)
+        time.sleep(1.5)
     except Exception:
         pass
     if write_xl_func:
@@ -522,7 +522,8 @@ def main():
                 "定金": _extract_deposit_sum(r.get("备注")),
                 "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
                 "category": category,
-                "校区": campus
+                "校区": campus,
+                "课次": r.get("课次")
             })
     else:
         # 非 pandas 场景，保守处理
@@ -566,7 +567,8 @@ def main():
                     "定金": _extract_deposit_sum(r.get("备注")),
                     "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
                     "category": category,
-                    "校区": campus
+                    "校区": campus,
+                    "课次": r.get("课次")
                 })
 
     # 生成汇总 DataFrame
@@ -615,59 +617,56 @@ def main():
                     breakthrough_marked = True
                 else:
                     d["breakthrough"] = False
-            # 分类别打印，但累计与突破基于全局
-            for cat in ["个人", "与其他老师"]:
-                cat_dets = [d for d in all_sorted if d.get("category") == cat]
-                if not cat_dets:
-                    continue
-                for d in cat_dets:
-                    amt = float(d.get("金额") or 0.0)
-                    desc_parts = []
-                    prefix = ("【突破1w】" if d.get("breakthrough") else "") + f"【{cat}】"
-                    if d.get("日期"):
-                        desc_parts.append(f"[{d['日期']}]")
-                    if d.get("姓名"):
-                        desc_parts.append(f"姓名:{d['姓名']}")
-                    if d.get("科目"):
-                        desc_parts.append(f"科目:{d['科目']}")
-                    if d.get("校区"):
-                        desc_parts.append(f"校区:{d['校区']}")
+            # 明细按日期整体输出（不再按个人/与其他老师分组），但保留前缀
+            for d in all_sorted:
+                cat = d.get("category") or "个人"
+                amt = float(d.get("金额") or 0.0)
+                desc_parts = []
+                prefix = ("【突破1w】" if d.get("breakthrough") else "") + f"【{cat}】"
+                if d.get("日期"):
+                    desc_parts.append(f"[{d['日期']}]")
+                if d.get("姓名"):
+                    desc_parts.append(f"姓名:{d['姓名']}")
+                if d.get("科目"):
+                    desc_parts.append(f"科目:{d['科目']}")
+                if d.get("校区"):
+                    desc_parts.append(f"校区:{d['校区']}")
+                try:
+                    desc_parts.append(f"比例后:{round(amt,2)}")
+                except Exception:
+                    desc_parts.append(f"比例后:{amt}")
+                if d.get("比例"):
+                    desc_parts.append(f"占比:{d['比例']}")
+                dep = float(d.get("定金") or 0.0)
+                try:
+                    real_amt = float(d.get("实收") or 0.0)
+                except Exception:
+                    real_amt = 0.0
+                # 原实收金额
+                try:
+                    desc_parts.append(f"原实收:{round(real_amt,2)}")
+                except Exception:
+                    desc_parts.append(f"原实收:{real_amt}")
+                if dep > 0:
                     try:
-                        desc_parts.append(f"比例后:{round(amt,2)}")
+                        comp_total = round(real_amt + dep, 2)
+                        desc_parts.append(f"构成:{round(real_amt,2)}+{round(dep,2)}={comp_total}")
                     except Exception:
-                        desc_parts.append(f"比例后:{amt}")
-                    if d.get("比例"):
-                        desc_parts.append(f"占比:{d['比例']}")
-                    dep = float(d.get("定金") or 0.0)
+                        desc_parts.append(f"构成:{real_amt}+{dep}={real_amt+dep}")
+                    # 定金在同一列标注
                     try:
-                        real_amt = float(d.get("实收") or 0.0)
+                        desc_parts.append(f"定金:{round(dep,2)}")
                     except Exception:
-                        real_amt = 0.0
-                    # 原实收金额
-                    try:
-                        desc_parts.append(f"原实收:{round(real_amt,2)}")
-                    except Exception:
-                        desc_parts.append(f"原实收:{real_amt}")
-                    if dep > 0:
-                        try:
-                            comp_total = round(real_amt + dep, 2)
-                            desc_parts.append(f"构成:{round(real_amt,2)}+{round(dep,2)}={comp_total}")
-                        except Exception:
-                            desc_parts.append(f"构成:{real_amt}+{dep}={real_amt+dep}")
-                        # 定金在同一列标注
-                        try:
-                            desc_parts.append(f"定金:{round(dep,2)}")
-                        except Exception:
-                            desc_parts.append(f"定金:{dep}")
-                    if (d.get("has_ratio") and d.get("备注")):
-                        desc_parts.append(f"备注:{d['备注']}")
-                    desc_parts.append(f"累计:{d.get('cum')}")
-                    summary_rows.append({
-                        "提成老师": "",
-                        "总成交金额": "",
-                        "阶梯提成金额": "",
-                        "备注": f"{prefix} " + " ".join(desc_parts)
-                    })
+                        desc_parts.append(f"定金:{dep}")
+                if (d.get("has_ratio") and d.get("备注")):
+                    desc_parts.append(f"备注:{d['备注']}")
+                desc_parts.append(f"累计:{d.get('cum')}")
+                summary_rows.append({
+                    "提成老师": "",
+                    "总成交金额": "",
+                    "阶梯提成金额": "",
+                    "备注": f"{prefix} " + " ".join(desc_parts)
+                })
     if campus_totals:
         campus_commission_totals = {}
         for nm, tct in teacher_campus_totals.items():
@@ -697,6 +696,150 @@ def main():
             "备注": f"合计: 比例后{round(sum(campus_totals.values()),2)} 提成{comm_sum}"
         })
 
+    # ====================== 特殊规则区（可自由增删改）START ======================
+    # 规则：当“实收”为100且“课次”为4时，每位参与老师固定计 20 元特殊提成（与占比无关）
+    # 展示内容：按老师逐条列出 [日期] 姓名 科目 校区 课次 原实收 特殊金额(20) 占比 老师特殊(20)
+    # 如需调整或删除该规则，修改或移除本区域代码即可
+    try:
+        def _to_int_safe(v):
+            try:
+                s = str(v).strip()
+                if s == "":
+                    return None
+                return int(float(s))
+            except Exception:
+                return None
+
+        special_header_added = False
+        grand_special_sum = 0.0
+        grand_special_by_campus = {}
+        for nm in sorted(teacher_details.keys()):
+            dets = teacher_details.get(nm, [])
+            if not dets:
+                continue
+            teacher_special_sum = 0.0
+            teacher_special_by_campus = {}
+            lines_for_teacher = []
+            for d in dets:
+                real_amt = float(d.get("实收") or 0.0)
+                times = _to_int_safe(d.get("课次"))
+                if abs(real_amt - 100.0) < 1e-6 and times == 4:
+                    special_base = 20.0
+                    ratio_str = str(d.get("比例") or "")
+                    # 每位老师固定 20 元，不按占比折算
+                    teacher_share = 20.0
+                    teacher_special_sum = round(teacher_special_sum + teacher_share, 2)
+                    campus = str(d.get("校区") or "").strip()
+                    if campus:
+                        teacher_special_by_campus[campus] = round(teacher_special_by_campus.get(campus, 0.0) + teacher_share, 2)
+                    parts = []
+                    if d.get("日期"):
+                        parts.append(f"[{d['日期']}]")
+                    if d.get("姓名"):
+                        parts.append(f"姓名:{d['姓名']}")
+                    if d.get("科目"):
+                        parts.append(f"科目:{d['科目']}")
+                    if d.get("校区"):
+                        parts.append(f"校区:{d['校区']}")
+                    parts.append(f"课次:{times}")
+                    parts.append(f"原实收:{real_amt}")
+                    parts.append(f"特殊金额:{round(special_base,2)}")
+                    if ratio_str:
+                        parts.append(f"占比:{ratio_str}")
+                    parts.append(f"老师特殊:{teacher_share}")
+                    lines_for_teacher.append(" ".join(parts))
+            if lines_for_teacher:
+                if not special_header_added:
+                    summary_rows.append({
+                        "提成老师": "",
+                        "总成交金额": "",
+                        "阶梯提成金额": "",
+                        "备注": "【特殊规则：100元4次按20元/次】"
+                    })
+                    special_header_added = True
+                summary_rows.append({
+                    "提成老师": nm,
+                    "总成交金额": "",
+                    "阶梯提成金额": "",
+                    "备注": f"—— {nm} ——"
+                })
+                for line in lines_for_teacher:
+                    summary_rows.append({
+                        "提成老师": "",
+                        "总成交金额": "",
+                        "阶梯提成金额": "",
+                        "备注": line
+                    })
+                if teacher_special_by_campus:
+                    for c in sorted(teacher_special_by_campus.keys()):
+                        summary_rows.append({
+                            "提成老师": "",
+                            "总成交金额": "",
+                            "阶梯提成金额": "",
+                            "备注": f"{nm} 【校区】{c} 特殊小计: {round(teacher_special_by_campus[c],2)}"
+                        })
+                        grand_special_by_campus[c] = round(grand_special_by_campus.get(c, 0.0) + teacher_special_by_campus[c], 2)
+                summary_rows.append({
+                    "提成老师": "",
+                    "总成交金额": "",
+                    "阶梯提成金额": "",
+                    "备注": f"{nm} 特殊小计: {round(teacher_special_sum,2)}"
+                })
+                grand_special_sum = round(grand_special_sum + teacher_special_sum, 2)
+        if special_header_added:
+            summary_rows.append({
+                "提成老师": "",
+                "总成交金额": "",
+                "阶梯提成金额": "",
+                "备注": f"特殊总计: {round(grand_special_sum,2)}"
+            })
+            if grand_special_by_campus:
+                summary_rows.append({
+                    "提成老师": "",
+                    "总成交金额": "",
+                    "阶梯提成金额": "",
+                    "备注": "【特殊校区汇总】"
+                })
+                for c in sorted(grand_special_by_campus.keys()):
+                    summary_rows.append({
+                        "提成老师": "",
+                        "总成交金额": "",
+                        "阶梯提成金额": "",
+                        "备注": f"{c}: {round(grand_special_by_campus[c],2)}"
+                    })
+    except Exception:
+        pass
+    # ====================== 特殊规则区（可自由增删改）END ======================
+
+    # 组合校区汇总（常规+特殊）
+    try:
+        _special_by_campus = grand_special_by_campus  # 由特殊规则区计算，若不存在则进入 except
+    except Exception:
+        _special_by_campus = {}
+    if campus_totals or _special_by_campus:
+        summary_rows.append({
+            "提成老师": "",
+            "总成交金额": "",
+            "阶梯提成金额": "",
+            "备注": "【校区总和（常规+特殊）】"
+        })
+        all_campuses = set(campus_totals.keys()) | set(_special_by_campus.keys())
+        for c in sorted(all_campuses):
+            reg = round(campus_totals.get(c, 0.0), 2)
+            spc = round(_special_by_campus.get(c, 0.0), 2)
+            summary_rows.append({
+                "提成老师": "",
+                "总成交金额": "",
+                "阶梯提成金额": "",
+                "备注": f"{c}: 常规{reg} 特殊{spc} 总和{round(reg+spc,2)}"
+            })
+        summary_rows.append({
+            "提成老师": "",
+            "总成交金额": "",
+            "阶梯提成金额": "",
+            "备注": f"合计: 常规{round(sum(campus_totals.values()),2)} 特殊{round(sum(_special_by_campus.values()),2)} 总和{round(sum(campus_totals.values())+sum(_special_by_campus.values()),2)}"
+        })
+
     if summary_rows:
         if pd is not None:
             cols = ["提成老师", "总成交金额", "阶梯提成金额", "备注"]
@@ -711,7 +854,7 @@ def main():
         except Exception:
             pass
         try:
-            time.sleep(0.5)
+            time.sleep(1.5)
         except Exception:
             pass
         if write_xl_func:
