@@ -365,21 +365,12 @@ def main():
                 return 0.0
 
     split_rows = []
-    excluded_299_count = 0
     for _, row in out_df.iterrows():
         owners_str = str(row.get("提成归属") or "").strip()
         owners = [x.strip() for x in owners_str.split("、") if x.strip()]
         remark = str(row.get("备注") or "")
         amount = _to_float(row.get("实收金额"))
         deposit_sum = _extract_deposit_sum(remark)
-        try:
-            _keci_raw0 = row.get("课次")
-            _keci_val0 = int(float(str(_keci_raw0))) if str(_keci_raw0).strip() != "" else None
-        except Exception:
-            _keci_val0 = None
-        _exclude_299 = (abs(amount - 29.9) < 1e-6 and _keci_val0 == 1)
-        if _exclude_299:
-            excluded_299_count += 1
         # 通过备注检测可能出现但未写入“提成归属”的老师
         detected_in_remark = {}
         try:
@@ -414,7 +405,7 @@ def main():
             pct = 100.0
             ratio_str = "100%"
             base_total = amount + deposit_sum
-            commission = 0.0 if _exclude_299 else round(base_total, 2)
+            commission = round(base_total, 2)
             r = row.copy()
             r["提成归属"] = nm
             r["提成比例"] = ratio_str
@@ -433,7 +424,7 @@ def main():
                     weight = (pct_raw / total_pct) if total_pct > 0 else 0.0
                     ratio_str = f"{round(weight*100,2)}%"
                     base_total = amount + deposit_sum
-                    commission = 0.0 if _exclude_299 else round(base_total * weight, 2)
+                    commission = round(base_total * weight, 2)
                     r = row.copy()
                     r["提成归属"] = nm
                     r["提成比例"] = ratio_str
@@ -460,38 +451,23 @@ def main():
         others = [c for c in out_df.columns if c not in present]
         out_df = out_df[present + others]
     try:
-        logging.info(f"拆分后行数 {len(out_df)}，排除29.9元1次课记录 {excluded_299_count}")
+        logging.info(f"拆分后行数 {len(out_df)}")
     except Exception:
         pass
 
     def _write_with_retry(sheet_name, data):
         for i in range(4):
             exists = False
-            if xl_func:
-                try:
-                    res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
-                    if isinstance(res, dict) and sheet_name in res:
-                        exists = True
-                except Exception:
-                    exists = False
-            if exists:
-                try:
-                    if delete_xl_func:
-                        delete_xl_func(sheet_name=sheet_name, book_url=BOOK_URL, drop_sheet=True)
-                except Exception:
-                    pass
-                t0 = time.time()
-                while xl_func and time.time() - t0 < 5.0:
-                    try:
-                        res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
-                        if not (isinstance(res, dict) and sheet_name in res):
-                            break
-                    except Exception:
-                        break
-                    try:
-                        time.sleep(0.3)
-                    except Exception:
-                        pass
+            try:
+                if delete_xl_func:
+                    delete_xl_func(sheet_name=sheet_name, book_url=BOOK_URL, drop_sheet=True)
+                    exists = True
+            except Exception:
+                exists = False
+            try:
+                time.sleep(0.3)
+            except Exception:
+                pass
             try:
                 time.sleep(1.0 + 0.5 * i)
             except Exception:
@@ -518,6 +494,10 @@ def main():
                         raise RuntimeError("sheet not visible after write")
                 return True
             except Exception as e:
+                try:
+                    logging.error(f"写入 {sheet_name} 出错: {e}")
+                except Exception:
+                    pass
                 s = str(e).lower()
                 try:
                     time.sleep(1.0 + 0.5 * i)
@@ -527,6 +507,10 @@ def main():
                     continue
                 else:
                     continue
+        try:
+            logging.error(f"写入 {sheet_name} 最终失败")
+        except Exception:
+            pass
         return False
 
     sheet_name = f"{SHEET_NAME_PREFIX}{start_d.year}-{str(start_d.month).zfill(2)}"
@@ -554,6 +538,26 @@ def main():
         except Exception:
             return False
 
+    # 特殊费用判定（集中定义，便于后续扩展）
+    def _to_int_safe(v):
+        try:
+            s = str(v).strip()
+            if s == "":
+                return None
+            return int(float(s))
+        except Exception:
+            return None
+    def _is_special_fee(amount, times):
+        try:
+            amt = float(amount or 0.0)
+        except Exception:
+            amt = 0.0
+        t = times
+        return (
+            (abs(amt - 100.0) < 1e-6 and t == 4) or
+            (abs(amt - 29.9) < 1e-6 and t == 1)
+        )
+
     if pd is not None and isinstance(df_rows, pd.DataFrame):
         for _, r in df_rows.iterrows():
             nm = str(r.get("提成归属") or "").strip()
@@ -563,19 +567,17 @@ def main():
                 share_amt = _to_float(r.get("提成金额"))
             except Exception:
                 share_amt = 0.0
-            # 判断是否为“100元4次”特殊记录（剔除出常规统计）
+            # 判断是否为特殊费用记录（全部特殊均剔除出常规统计）
             try:
                 _real_amt_chk = _to_float(r.get("实收金额"))
             except Exception:
                 _real_amt_chk = 0.0
             try:
                 _keci_raw = r.get("课次")
-                _keci_val = int(float(str(_keci_raw))) if str(_keci_raw).strip() != "" else None
+                _keci_val = _to_int_safe(_keci_raw)
             except Exception:
                 _keci_val = None
-            _is_special_100_4 = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
-            _is_special_299_1 = (abs(_real_amt_chk - 29.9) < 1e-6 and _keci_val == 1)
-            _is_special = (_is_special_100_4 or _is_special_299_1)
+            _is_special = _is_special_fee(_real_amt_chk, _keci_val)
             if not _is_special:
                 teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str(r.get("校区") or "").strip()
@@ -629,12 +631,10 @@ def main():
                 _real_amt_chk = 0.0
             try:
                 _keci_raw = r.get("课次") if isinstance(r, dict) else None
-                _keci_val = int(float(str(_keci_raw))) if (_keci_raw is not None and str(_keci_raw).strip() != "") else None
+                _keci_val = _to_int_safe(_keci_raw)
             except Exception:
                 _keci_val = None
-            _is_special_100_4 = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
-            _is_special_299_1 = (abs(_real_amt_chk - 29.9) < 1e-6 and _keci_val == 1)
-            _is_special = (_is_special_100_4 or _is_special_299_1)
+            _is_special = _is_special_fee(_real_amt_chk, _keci_val)
             if not _is_special:
                 teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str((r.get("校区") if isinstance(r, dict) else "") or "").strip()
@@ -674,14 +674,33 @@ def main():
                 })
 
     # 生成汇总 DataFrame
+    # 预计算各老师“额外特殊提成”总额（目前：100元4次=20元/次；29.9元1次=0）
+    special_sum_by_teacher = {}
+    try:
+        for _nm, _dets in teacher_details.items():
+            ssum = 0.0
+            for d in _dets:
+                try:
+                    _real_amt = float(d.get("实收") or 0.0)
+                except Exception:
+                    _real_amt = 0.0
+                _times = _to_int_safe(d.get("课次"))
+                if abs(_real_amt - 100.0) < 1e-6 and _times == 4:
+                    ssum = round(ssum + 20.0, 2)
+                elif abs(_real_amt - 29.9) < 1e-6 and _times == 1:
+                    ssum = round(ssum + 0.0, 2)
+            special_sum_by_teacher[_nm] = round(ssum, 2)
+    except Exception:
+        special_sum_by_teacher = {}
     summary_rows = []
     for nm in sorted(teacher_totals.keys()):
         total = teacher_totals[nm]
         ladder_commission = round(total * (0.05 if total >= 10000 else 0.03), 2)
+        total_commission = round(ladder_commission + float(special_sum_by_teacher.get(nm, 0.0) or 0.0), 2)
         summary_rows.append({
             "提成老师": nm,
             "总成交金额": round(total, 2),
-            "阶梯提成金额": ladder_commission,
+            "提成总金额": total_commission,
         })
         tct = teacher_campus_totals.get(nm, {})
         if tct:
@@ -693,7 +712,7 @@ def main():
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
-                    "阶梯提成金额": "",
+                    "提成总金额": "",
                     "备注": f"【校区】{c} 小计(比例后):{round(tct[c],2)} 提成小计:{comm_sub}"
                 })
         # 追加明细小行（总累计跨个人与与其他老师）
@@ -766,74 +785,18 @@ def main():
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
-                    "阶梯提成金额": "",
+                    "提成总金额": "",
                     "备注": f"{prefix} " + " ".join(desc_parts)
                 })
-    if campus_totals:
-        campus_commission_totals = {}
-        for nm, tct in teacher_campus_totals.items():
-            t_total = teacher_totals.get(nm, 0.0)
-            rate = 0.05 if t_total >= 10000 else 0.03
-            for c, a in tct.items():
-                campus_commission_totals[c] = campus_commission_totals.get(c, 0.0) + a * rate
-        summary_rows.append({
-            "提成老师": "",
-            "总成交金额": "",
-            "阶梯提成金额": "",
-            "备注": "【校区汇总】"
-        })
-        for c in sorted(campus_totals.keys()):
-            comm = round(campus_commission_totals.get(c, 0.0), 2)
-            summary_rows.append({
-                "提成老师": "",
-                "总成交金额": "",
-                "阶梯提成金额": "",
-                "备注": f"{c}: 比例后{round(campus_totals[c],2)} 提成{comm}"
-            })
-        comm_sum = round(sum(campus_commission_totals.values()), 2)
-        summary_rows.append({
-            "提成老师": "",
-            "总成交金额": "",
-            "阶梯提成金额": "",
-            "备注": f"合计: 比例后{round(sum(campus_totals.values()),2)} 提成{comm_sum}"
-        })
-
-    # ====================== 特殊规则区（可自由增删改）START ======================
-    # 规则：当“实收”为100且“课次”为4时，每位参与老师固定计 20 元特殊提成（与占比无关）
-    # 展示内容：按老师逐条列出 [日期] 姓名 科目 校区 课次 原实收 特殊金额(20) 占比 老师特殊(20)
-    # 如需调整或删除该规则，修改或移除本区域代码即可
-    try:
-        def _to_int_safe(v):
-            try:
-                s = str(v).strip()
-                if s == "":
-                    return None
-                return int(float(s))
-            except Exception:
-                return None
-
-        special_header_added = False
-        grand_special_sum = 0.0
-        grand_special_by_campus = {}
-        for nm in sorted(teacher_details.keys()):
-            dets = teacher_details.get(nm, [])
-            if not dets:
-                continue
-            teacher_special_sum = 0.0
-            teacher_special_by_campus = {}
-            lines_for_teacher = []
+            sp_1004 = []
+            sp_2991 = []
             for d in dets:
-                real_amt = float(d.get("实收") or 0.0)
-                times = _to_int_safe(d.get("课次"))
-                if abs(real_amt - 100.0) < 1e-6 and times == 4:
-                    special_base = 20.0
-                    ratio_str = str(d.get("比例") or "")
-                    # 每位老师固定 20 元，不按占比折算
-                    teacher_share = 20.0
-                    teacher_special_sum = round(teacher_special_sum + teacher_share, 2)
-                    campus = str(d.get("校区") or "").strip()
-                    if campus:
-                        teacher_special_by_campus[campus] = round(teacher_special_by_campus.get(campus, 0.0) + teacher_share, 2)
+                try:
+                    real_amt = float(d.get("实收") or 0.0)
+                except Exception:
+                    real_amt = 0.0
+                times_v = _to_int_safe(d.get("课次"))
+                if d.get("is_special") and abs(real_amt - 100.0) < 1e-6 and times_v == 4:
                     parts = []
                     if d.get("日期"):
                         parts.append(f"[{d['日期']}]")
@@ -844,64 +807,124 @@ def main():
                     if d.get("校区"):
                         parts.append(f"校区:{d['校区']}")
                     parts.append("特殊提成:20")
-                    lines_for_teacher.append(" ".join(parts))
-            if lines_for_teacher:
-                if not special_header_added:
-                    summary_rows.append({
-                        "提成老师": "",
-                        "总成交金额": "",
-                        "阶梯提成金额": "",
-                        "备注": "【特殊规则：100元4次固定20元提成】"
-                    })
-                    special_header_added = True
-                summary_rows.append({
-                    "提成老师": nm,
-                    "总成交金额": "",
-                    "阶梯提成金额": "",
-                    "备注": f"—— {nm} ——"
-                })
-                for line in lines_for_teacher:
-                    summary_rows.append({
-                        "提成老师": "",
-                        "总成交金额": "",
-                        "阶梯提成金额": "",
-                        "备注": line
-                    })
-                if teacher_special_by_campus:
-                    for c in sorted(teacher_special_by_campus.keys()):
-                        summary_rows.append({
-                            "提成老师": "",
-                            "总成交金额": "",
-                            "阶梯提成金额": "",
-                            "备注": f"{nm} 【校区】{c} 特殊小计: {round(teacher_special_by_campus[c],2)}"
-                        })
-                        grand_special_by_campus[c] = round(grand_special_by_campus.get(c, 0.0) + teacher_special_by_campus[c], 2)
+                    sp_1004.append(" ".join(parts))
+                elif d.get("is_special") and abs(real_amt - 29.9) < 1e-6 and times_v == 1:
+                    parts = []
+                    if d.get("日期"):
+                        parts.append(f"[{d['日期']}]")
+                    if d.get("姓名"):
+                        parts.append(f"姓名:{d['姓名']}")
+                    if d.get("科目"):
+                        parts.append(f"科目:{d['科目']}")
+                    if d.get("校区"):
+                        parts.append(f"校区:{d['校区']}")
+                    parts.append("特殊提成:0")
+                    sp_2991.append(" ".join(parts))
+            if sp_1004:
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
-                    "阶梯提成金额": "",
-                    "备注": f"{nm} 特殊小计: {round(teacher_special_sum,2)}"
+                    "提成总金额": "",
+                    "备注": "【特殊】100元4次固定20元提成"
                 })
-                grand_special_sum = round(grand_special_sum + teacher_special_sum, 2)
-        if special_header_added:
+                for line in sp_1004:
+                    summary_rows.append({
+                        "提成老师": "",
+                        "总成交金额": "",
+                        "提成总金额": "",
+                        "备注": line
+                    })
+            if sp_2991:
+                summary_rows.append({
+                    "提成老师": "",
+                    "总成交金额": "",
+                    "提成总金额": "",
+                    "备注": "【特殊】29.9元1次课不计提成"
+                })
+                for line in sp_2991:
+                    summary_rows.append({
+                        "提成老师": "",
+                        "总成交金额": "",
+                        "提成总金额": "",
+                        "备注": line
+                    })
+    if campus_totals:
+        campus_commission_totals = {}
+        for nm, tct in teacher_campus_totals.items():
+            t_total = teacher_totals.get(nm, 0.0)
+            rate = 0.05 if t_total >= 10000 else 0.03
+            for c, a in tct.items():
+                campus_commission_totals[c] = campus_commission_totals.get(c, 0.0) + a * rate
+        summary_rows.append({
+            "提成老师": "",
+            "总成交金额": "",
+            "提成总金额": "",
+            "备注": "【校区汇总】"
+        })
+        for c in sorted(campus_totals.keys()):
+            comm = round(campus_commission_totals.get(c, 0.0), 2)
             summary_rows.append({
                 "提成老师": "",
                 "总成交金额": "",
-                "阶梯提成金额": "",
+                "提成总金额": "",
+                "备注": f"{c}: 比例后{round(campus_totals[c],2)} 提成{comm}"
+            })
+        comm_sum = round(sum(campus_commission_totals.values()), 2)
+        summary_rows.append({
+            "提成老师": "",
+            "总成交金额": "",
+            "提成总金额": "",
+            "备注": f"合计: 比例后{round(sum(campus_totals.values()),2)} 提成{comm_sum}"
+        })
+
+    # ====================== 特殊规则区（可自由增删改）START ======================
+    # 规则：当“实收”为100且“课次”为4时，每位参与老师固定计 20 元特殊提成（与占比无关）
+    # 展示内容：按老师逐条列出 [日期] 姓名 科目 校区 课次 原实收 特殊金额(20) 占比 老师特殊(20)
+    # 如需调整或删除该规则，修改或移除本区域代码即可
+    try:
+        grand_special_sum = 0.0
+        grand_special_by_campus = {}
+        for nm in sorted(teacher_details.keys()):
+            dets = teacher_details.get(nm, [])
+            if not dets:
+                continue
+            teacher_special_sum = 0.0
+            teacher_special_by_campus = {}
+            for d in dets:
+                try:
+                    real_amt = float(d.get("实收") or 0.0)
+                except Exception:
+                    real_amt = 0.0
+                times = _to_int_safe(d.get("课次"))
+                if abs(real_amt - 100.0) < 1e-6 and times == 4:
+                    teacher_share = 20.0
+                    teacher_special_sum = round(teacher_special_sum + teacher_share, 2)
+                    campus = str(d.get("校区") or "").strip()
+                    if campus:
+                        teacher_special_by_campus[campus] = round(teacher_special_by_campus.get(campus, 0.0) + teacher_share, 2)
+            if teacher_special_by_campus:
+                for c in sorted(teacher_special_by_campus.keys()):
+                    grand_special_by_campus[c] = round(grand_special_by_campus.get(c, 0.0) + teacher_special_by_campus[c], 2)
+            grand_special_sum = round(grand_special_sum + teacher_special_sum, 2)
+        if True:
+            summary_rows.append({
+                "提成老师": "",
+                "总成交金额": "",
+                "提成总金额": "",
                 "备注": f"特殊总计: {round(grand_special_sum,2)}"
             })
             if grand_special_by_campus:
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
-                    "阶梯提成金额": "",
+                    "提成总金额": "",
                     "备注": "【特殊校区汇总】"
                 })
                 for c in sorted(grand_special_by_campus.keys()):
                     summary_rows.append({
                         "提成老师": "",
                         "总成交金额": "",
-                        "阶梯提成金额": "",
+                        "提成总金额": "",
                         "备注": f"{c}: {round(grand_special_by_campus[c],2)}"
                     })
     except Exception:
@@ -917,7 +940,7 @@ def main():
         summary_rows.append({
             "提成老师": "",
             "总成交金额": "",
-            "阶梯提成金额": "",
+            "提成总金额": "",
             "备注": "【校区总和（常规+特殊）】"
         })
         # 重新计算各校区常规提成合计（按“老师整月阶梯比例”）
@@ -935,7 +958,7 @@ def main():
             summary_rows.append({
                 "提成老师": "",
                 "总成交金额": "",
-                "阶梯提成金额": "",
+                "提成总金额": "",
                 "备注": f"{c}: 实收{reg} 常规提成{comm} 特殊提成{spc} 提成合计{round(comm+spc,2)}"
             })
         reg_sum = round(sum(campus_totals.values()), 2)
@@ -944,13 +967,15 @@ def main():
         summary_rows.append({
             "提成老师": "",
             "总成交金额": "",
-            "阶梯提成金额": "",
+            "提成总金额": "",
             "备注": f"合计: 实收{reg_sum} 常规提成{comm_sum} 特殊提成{spc_sum} 提成合计{round(comm_sum+spc_sum,2)}"
         })
 
+    # 追加：其他汇总写入
+
     if summary_rows:
         if pd is not None:
-            cols = ["提成老师", "总成交金额", "阶梯提成金额", "备注"]
+            cols = ["提成老师", "总成交金额", "提成总金额", "备注"]
             df_summary = pd.DataFrame(summary_rows, columns=cols)
             data_to_write = df_summary
         else:
