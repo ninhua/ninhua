@@ -2,6 +2,7 @@ import sys
 import re
 from datetime import datetime, date, timedelta
 import time
+import logging
 
 try:
     import pandas as pd
@@ -284,6 +285,7 @@ def _find_ratio_in_remark(remark: str, name: str):
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ctx = _get_ctx()
     month_arg = _first(ctx.get("month") or ctx.get("月份") or DEFAULT_MONTH)
     if len(sys.argv) > 1 and not month_arg:
@@ -293,10 +295,12 @@ def main():
                 break
     y, m = _parse_month(month_arg)
     start_d, end_d = _month_range(y, m)
+    logging.info(f"开始导出月份 {y}-{str(m).zfill(2)}")
 
     dbt_func = globals().get("dbt")
     write_xl_func = globals().get("write_xl")
     delete_xl_func = globals().get("delete_xl")
+    xl_func = globals().get("xl")
 
     fields = EXPORT_FIELDS[:]
     # 源端筛选：新/老生 非空 + 收入日期在目标月份内（介于：取等）
@@ -310,6 +314,10 @@ def main():
         ],
     }
     df = dbt_func(field=fields, sheet_name=SOURCE_SHEET, condition=condition)
+    try:
+        logging.info(f"源数据行数 {len(df)}")
+    except Exception:
+        pass
 
     # 映射与扁平化多值字段
     if "科目" in df.columns:
@@ -331,6 +339,10 @@ def main():
     if "姓名" in df.columns:
         df["姓名"] = df["姓名"].apply(lambda v: "" if _is_blank(v) else str(v).strip())
         df = df[df["姓名"].apply(lambda v: not _is_blank(v))]
+        try:
+            logging.info(f"过滤空姓名后行数 {len(df)}")
+        except Exception:
+            pass
 
     # 源端已按月份筛选，直接选取所需列
     out_df = df.loc[:, fields].copy()
@@ -353,12 +365,21 @@ def main():
                 return 0.0
 
     split_rows = []
+    excluded_299_count = 0
     for _, row in out_df.iterrows():
         owners_str = str(row.get("提成归属") or "").strip()
         owners = [x.strip() for x in owners_str.split("、") if x.strip()]
         remark = str(row.get("备注") or "")
         amount = _to_float(row.get("实收金额"))
         deposit_sum = _extract_deposit_sum(remark)
+        try:
+            _keci_raw0 = row.get("课次")
+            _keci_val0 = int(float(str(_keci_raw0))) if str(_keci_raw0).strip() != "" else None
+        except Exception:
+            _keci_val0 = None
+        _exclude_299 = (abs(amount - 29.9) < 1e-6 and _keci_val0 == 1)
+        if _exclude_299:
+            excluded_299_count += 1
         # 通过备注检测可能出现但未写入“提成归属”的老师
         detected_in_remark = {}
         try:
@@ -393,7 +414,7 @@ def main():
             pct = 100.0
             ratio_str = "100%"
             base_total = amount + deposit_sum
-            commission = round(base_total, 2)
+            commission = 0.0 if _exclude_299 else round(base_total, 2)
             r = row.copy()
             r["提成归属"] = nm
             r["提成比例"] = ratio_str
@@ -412,7 +433,7 @@ def main():
                     weight = (pct_raw / total_pct) if total_pct > 0 else 0.0
                     ratio_str = f"{round(weight*100,2)}%"
                     base_total = amount + deposit_sum
-                    commission = round(base_total * weight, 2)
+                    commission = 0.0 if _exclude_299 else round(base_total * weight, 2)
                     r = row.copy()
                     r["提成归属"] = nm
                     r["提成比例"] = ratio_str
@@ -438,28 +459,80 @@ def main():
         present = [c for c in desired if c in out_df.columns]
         others = [c for c in out_df.columns if c not in present]
         out_df = out_df[present + others]
+    try:
+        logging.info(f"拆分后行数 {len(out_df)}，排除29.9元1次课记录 {excluded_299_count}")
+    except Exception:
+        pass
 
-    # 工作表名与筛选的月份保持一致（使用 start_d）
+    def _write_with_retry(sheet_name, data):
+        for i in range(4):
+            exists = False
+            if xl_func:
+                try:
+                    res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
+                    if isinstance(res, dict) and sheet_name in res:
+                        exists = True
+                except Exception:
+                    exists = False
+            if exists:
+                try:
+                    if delete_xl_func:
+                        delete_xl_func(sheet_name=sheet_name, book_url=BOOK_URL, drop_sheet=True)
+                except Exception:
+                    pass
+                t0 = time.time()
+                while xl_func and time.time() - t0 < 5.0:
+                    try:
+                        res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
+                        if not (isinstance(res, dict) and sheet_name in res):
+                            break
+                    except Exception:
+                        break
+                    try:
+                        time.sleep(0.3)
+                    except Exception:
+                        pass
+            try:
+                time.sleep(1.0 + 0.5 * i)
+            except Exception:
+                pass
+            try:
+                if write_xl_func:
+                    write_xl_func(data, "A1", new_sheet=True, sheet_name=sheet_name, book_url=BOOK_URL)
+                if xl_func:
+                    t1 = time.time()
+                    ok = False
+                    while time.time() - t1 < 5.0:
+                        try:
+                            res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
+                            if isinstance(res, dict) and sheet_name in res:
+                                ok = True
+                                break
+                        except Exception:
+                            pass
+                        try:
+                            time.sleep(0.3)
+                        except Exception:
+                            pass
+                    if not ok:
+                        raise RuntimeError("sheet not visible after write")
+                return True
+            except Exception as e:
+                s = str(e).lower()
+                try:
+                    time.sleep(1.0 + 0.5 * i)
+                except Exception:
+                    pass
+                if ("duplicated" in s and "sheet" in s) or "duplicate" in s:
+                    continue
+                else:
+                    continue
+        return False
+
     sheet_name = f"{SHEET_NAME_PREFIX}{start_d.year}-{str(start_d.month).zfill(2)}"
-    try:
-        if delete_xl_func:
-            delete_xl_func(sheet_name=sheet_name, book_url=BOOK_URL, drop_sheet=True)
-    except Exception:
-        pass
-
-    try:
-        time.sleep(1.5)
-    except Exception:
-        pass
-    if write_xl_func:
-        data_to_write = out_df if pd is not None else out_df
-        write_xl_func(
-            data_to_write,
-            "A1",
-            new_sheet=True,
-            sheet_name=sheet_name,
-            book_url=BOOK_URL,
-        )
+    data_to_write = out_df if pd is not None else out_df
+    _write_with_retry(sheet_name, data_to_write)
+    logging.info(f"写入工作表 {sheet_name} 完成")
 
     # 生成“提成汇总”表：提成老师 | 总成交金额 | 阶梯比例 + 下方明细小行（当有多笔或含特殊备注时）
     try:
@@ -500,7 +573,9 @@ def main():
                 _keci_val = int(float(str(_keci_raw))) if str(_keci_raw).strip() != "" else None
             except Exception:
                 _keci_val = None
-            _is_special = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
+            _is_special_100_4 = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
+            _is_special_299_1 = (abs(_real_amt_chk - 29.9) < 1e-6 and _keci_val == 1)
+            _is_special = (_is_special_100_4 or _is_special_299_1)
             if not _is_special:
                 teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str(r.get("校区") or "").strip()
@@ -557,7 +632,9 @@ def main():
                 _keci_val = int(float(str(_keci_raw))) if (_keci_raw is not None and str(_keci_raw).strip() != "") else None
             except Exception:
                 _keci_val = None
-            _is_special = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
+            _is_special_100_4 = (abs(_real_amt_chk - 100.0) < 1e-6 and _keci_val == 4)
+            _is_special_299_1 = (abs(_real_amt_chk - 29.9) < 1e-6 and _keci_val == 1)
+            _is_special = (_is_special_100_4 or _is_special_299_1)
             if not _is_special:
                 teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str((r.get("校区") if isinstance(r, dict) else "") or "").strip()
@@ -879,23 +956,8 @@ def main():
         else:
             data_to_write = summary_rows
         summary_sheet = f"提成汇总{start_d.year}-{str(start_d.month).zfill(2)}"
-        try:
-            if delete_xl_func:
-                delete_xl_func(sheet_name=summary_sheet, book_url=BOOK_URL, drop_sheet=True)
-        except Exception:
-            pass
-        try:
-            time.sleep(1.5)
-        except Exception:
-            pass
-        if write_xl_func:
-            write_xl_func(
-                data_to_write,
-                "A1",
-                new_sheet=True,
-                sheet_name=summary_sheet,
-                book_url=BOOK_URL,
-            )
+        _write_with_retry(summary_sheet, data_to_write)
+    logging.info(f"写入工作表 {summary_sheet} 完成")
 
 
 if __name__ == "__main__":
