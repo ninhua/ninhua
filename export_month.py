@@ -795,8 +795,15 @@ def main():
                     "提成总金额": "",
                     "备注": f"{prefix} " + " ".join(desc_parts)
                 })
-            sp_1004 = []
-            sp_2991 = []
+            special_cum = 0.0
+            items_1004 = []
+            items_2991 = []
+            teacher_special_by_campus_inline = {}
+            def _parse_ds(ds):
+                try:
+                    return datetime.strptime(str(ds).strip(), "%Y/%m/%d")
+                except Exception:
+                    return datetime.min
             for d in dets:
                 try:
                     real_amt = float(d.get("实收") or 0.0)
@@ -804,57 +811,88 @@ def main():
                     real_amt = 0.0
                 times_v = _to_int_safe(d.get("课次"))
                 if d.get("is_special") and abs(real_amt - 100.0) < 1e-6 and times_v == 4:
-                    parts = []
-                    if d.get("日期"):
-                        parts.append(f"[{d['日期']}]")
-                    if d.get("姓名"):
-                        parts.append(f"姓名:{d['姓名']}")
-                    if d.get("科目"):
-                        parts.append(f"科目:{d['科目']}")
-                    if d.get("校区"):
-                        parts.append(f"校区:{d['校区']}")
-                    parts.append("特殊提成:20")
-                    sp_1004.append(" ".join(parts))
+                    items_1004.append({"d": d, "share": 20.0, "ds": _parse_ds(d.get("日期"))})
                 elif d.get("is_special") and abs(real_amt - 29.9) < 1e-6 and times_v == 1:
-                    parts = []
-                    if d.get("日期"):
-                        parts.append(f"[{d['日期']}]")
-                    if d.get("姓名"):
-                        parts.append(f"姓名:{d['姓名']}")
-                    if d.get("科目"):
-                        parts.append(f"科目:{d['科目']}")
-                    if d.get("校区"):
-                        parts.append(f"校区:{d['校区']}")
-                    parts.append("特殊提成:0")
-                    sp_2991.append(" ".join(parts))
-            if sp_1004:
+                    items_2991.append({"d": d, "share": 0.0, "ds": _parse_ds(d.get("日期"))})
+            if items_1004:
+                items_1004 = sorted(items_1004, key=lambda x: x["ds"])
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
                     "提成总金额": "",
                     "备注": "【特殊】100元4次固定20元提成"
                 })
-                for line in sp_1004:
+                for it in items_1004:
+                    d = it["d"]
+                    share = float(it["share"] or 0.0)
+                    special_cum = round(special_cum + share, 2)
+                    campus = str(d.get("校区") or "").strip()
+                    if campus:
+                        teacher_special_by_campus_inline[campus] = round(teacher_special_by_campus_inline.get(campus, 0.0) + share, 2)
+                    parts = []
+                    if d.get("日期"):
+                        parts.append(f"[{d['日期']}]")
+                    if d.get("姓名"):
+                        parts.append(f"姓名:{d['姓名']}")
+                    if d.get("科目"):
+                        parts.append(f"科目:{d['科目']}")
+                    if d.get("校区"):
+                        parts.append(f"校区:{d['校区']}")
+                    parts.append(f"特殊提成:{share}")
+                    parts.append(f"累计:{special_cum}")
                     summary_rows.append({
                         "提成老师": "",
                         "总成交金额": "",
                         "提成总金额": "",
-                        "备注": line
+                        "备注": " ".join(parts)
                     })
-            if sp_2991:
+            if items_2991:
+                items_2991 = sorted(items_2991, key=lambda x: x["ds"])
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
                     "提成总金额": "",
                     "备注": "【特殊】29.9元1次课不计提成"
                 })
-                for line in sp_2991:
+                for it in items_2991:
+                    d = it["d"]
+                    share = float(it["share"] or 0.0)
+                    special_cum = round(special_cum + share, 2)
+                    campus = str(d.get("校区") or "").strip()
+                    if campus and share != 0.0:
+                        teacher_special_by_campus_inline[campus] = round(teacher_special_by_campus_inline.get(campus, 0.0) + share, 2)
+                    parts = []
+                    if d.get("日期"):
+                        parts.append(f"[{d['日期']}]")
+                    if d.get("姓名"):
+                        parts.append(f"姓名:{d['姓名']}")
+                    if d.get("科目"):
+                        parts.append(f"科目:{d['科目']}")
+                    if d.get("校区"):
+                        parts.append(f"校区:{d['校区']}")
+                    parts.append(f"特殊提成:{share}")
+                    parts.append(f"累计:{special_cum}")
                     summary_rows.append({
                         "提成老师": "",
                         "总成交金额": "",
                         "提成总金额": "",
-                        "备注": line
+                        "备注": " ".join(parts)
                     })
+            if items_1004 or items_2991:
+                if teacher_special_by_campus_inline:
+                    for c in sorted(teacher_special_by_campus_inline.keys()):
+                        summary_rows.append({
+                            "提成老师": "",
+                            "总成交金额": "",
+                            "提成总金额": "",
+                            "备注": f"【校区】{c} 特殊小计: {round(teacher_special_by_campus_inline[c],2)}"
+                        })
+                summary_rows.append({
+                    "提成老师": "",
+                    "总成交金额": "",
+                    "提成总金额": "",
+                    "备注": f"【特殊累计】{special_cum}"
+                })
     if campus_totals:
         campus_commission_totals = {}
         for nm, tct in teacher_campus_totals.items():
