@@ -478,8 +478,7 @@ def main() -> None:
                         "criteria": [
                             {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
                             {"field": "姓名", "op": "NotEmpty", "values": []},
-                            {"field": "新/老生", "op": "NotEqu", "values": ["体验"]},
-                            {"field": "新/老生", "op": "NotEqu", "values": ["退费"]},
+                            {"field": "新/老生", "op": "Intersected", "values": ["新生","老生"]},
                         ],
                     }
                 df = dbt_func(

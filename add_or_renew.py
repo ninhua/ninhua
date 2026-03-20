@@ -1364,8 +1364,7 @@ def main() -> None:
                     "criteria": [
                         {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
                         {"field": "姓名", "op": "NotEmpty", "values": []},
-                        {"field": "新/老生", "op": "NotEqu", "values": ["体验"]},
-                        {"field": "新/老生", "op": "NotEqu", "values": ["退费"]},
+                        {"field": "新/老生", "op": "Intersected", "values": ["新生","老生"]},
                     ],
                 }
             df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理", condition=condition)
