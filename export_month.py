@@ -458,16 +458,31 @@ def main():
     def _write_with_retry(sheet_name, data):
         for i in range(4):
             exists = False
-            try:
-                if delete_xl_func:
-                    delete_xl_func(sheet_name=sheet_name, book_url=BOOK_URL, drop_sheet=True)
-                    exists = True
-            except Exception:
-                exists = False
-            try:
-                time.sleep(0.3)
-            except Exception:
-                pass
+            if xl_func:
+                try:
+                    res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
+                    if isinstance(res, dict) and sheet_name in res:
+                        exists = True
+                except Exception:
+                    exists = False
+            if exists:
+                try:
+                    if delete_xl_func:
+                        delete_xl_func(sheet_name=sheet_name, book_url=BOOK_URL, drop_sheet=True)
+                except Exception:
+                    pass
+                t0 = time.time()
+                while xl_func and time.time() - t0 < 5.0:
+                    try:
+                        res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
+                        if not (isinstance(res, dict) and sheet_name in res):
+                            break
+                    except Exception:
+                        break
+                    try:
+                        time.sleep(0.3)
+                    except Exception:
+                        pass
             try:
                 time.sleep(1.0 + 0.5 * i)
             except Exception:
@@ -494,10 +509,6 @@ def main():
                         raise RuntimeError("sheet not visible after write")
                 return True
             except Exception as e:
-                try:
-                    logging.error(f"写入 {sheet_name} 出错: {e}")
-                except Exception:
-                    pass
                 s = str(e).lower()
                 try:
                     time.sleep(1.0 + 0.5 * i)
@@ -507,10 +518,6 @@ def main():
                     continue
                 else:
                     continue
-        try:
-            logging.error(f"写入 {sheet_name} 最终失败")
-        except Exception:
-            pass
         return False
 
     sheet_name = f"{SHEET_NAME_PREFIX}{start_d.year}-{str(start_d.month).zfill(2)}"
