@@ -484,14 +484,13 @@ def main():
         pass
 
     def _write_with_retry(sheet_name, data):
-        for i in range(4):
+        try:
             exists = False
             if xl_func:
                 try:
                     res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
                     if isinstance(res, pd.DataFrame):
                         exists = True
-                        print("表存在")
                 except Exception:
                     exists = False
             if exists:
@@ -512,6 +511,14 @@ def main():
                         time.sleep(0.3)
                     except Exception:
                         pass
+                try:
+                    logging.info(f"检测到已存在工作表 {sheet_name}，已删除，不再写入")
+                except Exception:
+                    pass
+                return "deleted"
+        except Exception:
+            pass
+        for i in range(4):
             try:
                 time.sleep(1.0 + 0.5 * i)
             except Exception:
@@ -536,7 +543,11 @@ def main():
                             pass
                     if not ok:
                         raise RuntimeError("sheet not visible after write")
-                return True
+                try:
+                    logging.info(f"已写入工作表 {sheet_name}")
+                except Exception:
+                    pass
+                return "written"
             except Exception as e:
                 s = str(e).lower()
                 try:
@@ -547,12 +558,21 @@ def main():
                     continue
                 else:
                     continue
-        return False
+        try:
+            logging.error(f"写入工作表 {sheet_name} 失败")
+        except Exception:
+            pass
+        return "failed"
 
     sheet_name = f"{SHEET_NAME_PREFIX}{start_d.year}-{str(start_d.month).zfill(2)}"
     data_to_write = out_df if pd is not None else out_df
-    _write_with_retry(sheet_name, data_to_write)
-    logging.info(f"写入工作表 {sheet_name} 完成")
+    _res_main = _write_with_retry(sheet_name, data_to_write)
+    if _res_main == "deleted":
+        logging.info(f"跳过写入工作表 {sheet_name}（已存在并已删除）")
+    elif _res_main == "written":
+        logging.info(f"写入工作表 {sheet_name} 完成")
+    else:
+        logging.info(f"写入工作表 {sheet_name} 未完成")
 
     # 生成“提成汇总”表：提成老师 | 总成交金额 | 阶梯比例 + 下方明细小行（当有多笔或含特殊备注时）
     try:
@@ -1055,8 +1075,15 @@ def main():
         else:
             data_to_write = summary_rows
         summary_sheet = f"提成汇总{start_d.year}-{str(start_d.month).zfill(2)}"
-        _write_with_retry(summary_sheet, data_to_write)
-    logging.info(f"写入工作表 {summary_sheet} 完成")
+        _res_sum = _write_with_retry(summary_sheet, data_to_write)
+    else:
+        _res_sum = "failed"
+    if _res_sum == "deleted":
+        logging.info(f"跳过写入工作表 {summary_sheet}（已存在并已删除）")
+    elif _res_sum == "written":
+        logging.info(f"写入工作表 {summary_sheet} 完成")
+    else:
+        logging.info(f"写入工作表 {summary_sheet} 未完成")
 
 
 if __name__ == "__main__":
