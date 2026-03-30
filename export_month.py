@@ -166,7 +166,23 @@ def _is_blank(v):
     return str(v).strip() == ""
 
 
+def _is_nan_like(v):
+    if v is None:
+        return False
+    if isinstance(v, float):
+        try:
+            import math as _m
+            return _m.isnan(v)
+        except Exception:
+            return False
+    if isinstance(v, str):
+        return v.strip().lower() in ("nan", "none", "null", "")
+    return False
+
+
 def _norm_item(x):
+    if _is_nan_like(x):
+        return ""
     if isinstance(x, dict):
         # 优先返回可读文本，其次返回代码
         for k in ("text", "name", "label", "title", "value"):
@@ -179,6 +195,8 @@ def _norm_item(x):
 
 
 def _norm_code(x):
+    if _is_nan_like(x):
+        return ""
     if isinstance(x, dict):
         for k in ("id", "value", "code"):
             if x.get(k):
@@ -191,7 +209,7 @@ def _norm_code(x):
 
 
 def _join_list(val, mapper=None, is_date_list=False):
-    if val is None:
+    if val is None or _is_blank(val) or _is_nan_like(val):
         return ""
     tokens = []
     def push_token(tok):
@@ -367,7 +385,7 @@ def main():
     split_rows = []
     for _, row in out_df.iterrows():
         owners_str = str(row.get("提成归属") or "").strip()
-        owners = [x.strip() for x in owners_str.split("、") if x.strip()]
+        owners = [x.strip() for x in owners_str.split("、") if x.strip() and not _is_nan_like(x)]
         remark = str(row.get("备注") or "")
         amount = _to_float(row.get("实收金额"))
         deposit_sum = _extract_deposit_sum(remark)
@@ -440,8 +458,14 @@ def main():
                 # 未找到任何比例，保持原行
                 split_rows.append(row)
         else:
-            # 无负责人，保持原行
-            split_rows.append(row)
+            # 无负责人或提成归属不可用，仍保留实收明细，但不计入提成
+            r = row.copy()
+            r["提成归属"] = ""
+            r["提成比例"] = ""
+            r["提成金额"] = 0.0
+            r["OwnerCount"] = 0
+            r["SplitFromMulti"] = False
+            split_rows.append(r)
 
     out_df = (pd.DataFrame(split_rows) if pd is not None else split_rows)
     if pd is not None:
