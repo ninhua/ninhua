@@ -416,14 +416,18 @@ def main():
         # 多人：按备注中提取的百分比拆分；若无比例信息则保持原行不拆分
         elif len(owners_set) >= 2:
             if perc_by_name:
-                total_pct = sum(perc_by_name.values()) or 0.0
+                # 核心修改：总量固定为5%，不再用备注比例总和
+                total_pct_fixed = 5.0  # 固定总量5%
                 for nm in owners_set:
                     pct_raw = perc_by_name.get(nm)
                     if pct_raw is None:
                         continue
-                    weight = (pct_raw / total_pct) if total_pct > 0 else 0.0
+                    # 权重 = 备注中老师的比例 / 固定总量5%
+                    weight = pct_raw / total_pct_fixed if total_pct_fixed > 0 else 0.0
+                    # 比例显示：(备注比例/5%)*100%（如2%/5%=40%，3%/5%=60%）
                     ratio_str = f"{round(weight*100,2)}%"
                     base_total = amount + deposit_sum
+                    # 提成金额 = 成交总额 * (备注比例/5%)
                     commission = round(base_total * weight, 2)
                     r = row.copy()
                     r["提成归属"] = nm
@@ -461,8 +465,9 @@ def main():
             if xl_func:
                 try:
                     res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
-                    if isinstance(res, dict) and sheet_name in res:
+                    if isinstance(res, pd.DataFrame):
                         exists = True
+                        print("表存在")
                 except Exception:
                     exists = False
             if exists:
@@ -475,7 +480,7 @@ def main():
                 while xl_func and time.time() - t0 < 5.0:
                     try:
                         res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
-                        if not (isinstance(res, dict) and sheet_name in res):
+                        if not (isinstance(res, pd.DataFrame)):
                             break
                     except Exception:
                         break
@@ -496,7 +501,7 @@ def main():
                     while time.time() - t1 < 5.0:
                         try:
                             res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
-                            if isinstance(res, dict) and sheet_name in res:
+                            if isinstance(res, pd.DataFrame):
                                 ok = True
                                 break
                         except Exception:
