@@ -74,6 +74,23 @@ OWNER_MAP = {
     "YD": "数学吴老师",
 }
 
+OWNER_ALIASES = {
+    "周笑": ["周校", "周校长"],
+}
+
+ALIAS_REVERSE = {}
+for _canon, _als in OWNER_ALIASES.items():
+    for _a in _als:
+        _a = str(_a or "").strip()
+        if _a:
+            ALIAS_REVERSE[_a] = _canon
+            _a2 = _a.replace("老师", "").strip()
+            if _a2:
+                ALIAS_REVERSE[_a2] = _canon
+    _c2 = str(_canon).replace("老师", "").strip()
+    if _c2:
+        ALIAS_REVERSE[_c2] = _canon
+
 CAMPUS_MAP = {
     "Bj": "缤果备用金",
     "CK": "澳尔美备用金",
@@ -206,6 +223,32 @@ def _norm_code(x):
                 return str(x.get(k)).strip()
         return str(x)
     return str(x).strip()
+
+
+def _canon_owner(n: str) -> str:
+    s = str(n or "").strip()
+    if not s:
+        return ""
+    if s in ALIAS_REVERSE:
+        return ALIAS_REVERSE[s]
+    if s in OWNER_MAP.values():
+        return s
+    s2 = s.replace("老师", "").strip()
+    if s2 in ALIAS_REVERSE:
+        return ALIAS_REVERSE[s2]
+    if s2 in OWNER_MAP.values():
+        return s2
+    return s
+
+
+def _normalize_owner_field(s: str) -> str:
+    parts = [p.strip() for p in str(s or "").split("、") if str(p or "").strip()]
+    out = []
+    for p in parts:
+        c = _canon_owner(p)
+        if c and c not in out:
+            out.append(c)
+    return "、".join(out)
 
 
 def _join_list(val, mapper=None, is_date_list=False):
@@ -341,7 +384,7 @@ def main():
     if "科目" in df.columns:
         df["科目"] = df["科目"].apply(lambda v: _join_list(v, mapper=SUBJECT_MAP))
     if "提成归属" in df.columns:
-        df["提成归属"] = df["提成归属"].apply(lambda v: _join_list(v, mapper=OWNER_MAP))
+        df["提成归属"] = df["提成归属"].apply(lambda v: _join_list(v, mapper=OWNER_MAP)).apply(_normalize_owner_field)
     if "校区" in df.columns:
         df["校区"] = df["校区"].apply(lambda v: _join_list(v, mapper=CAMPUS_MAP))
     if "支付方式" in df.columns:
@@ -384,31 +427,32 @@ def main():
 
     split_rows = []
     for _, row in out_df.iterrows():
-        owners_str = str(row.get("提成归属") or "").strip()
+        owners_str = _normalize_owner_field(str(row.get("提成归属") or "").strip())
         owners = [x.strip() for x in owners_str.split("、") if x.strip() and not _is_nan_like(x)]
         remark = str(row.get("备注") or "")
         amount = _to_float(row.get("实收金额"))
         deposit_sum = _extract_deposit_sum(remark)
-        # 通过备注检测可能出现但未写入“提成归属”的老师
         detected_in_remark = {}
         try:
-            # 遍历已知老师名，使用包含式匹配
-            for nm_known in set(list(owners) + list(OWNER_MAP.values())):
+            names_check = set(owners) | set(OWNER_MAP.values())
+            for _als in OWNER_ALIASES.values():
+                for _nm in _als:
+                    names_check.add(_nm)
+            for nm_known in names_check:
                 if not nm_known:
                     continue
                 val = _find_ratio_in_remark(remark, nm_known)
                 if val is not None:
-                    detected_in_remark[nm_known] = val
+                    canonical = _canon_owner(nm_known)
+                    detected_in_remark[canonical] = val
         except Exception:
             pass
-        # 最终参与分摊的老师集合：来自“提成归属”与备注识别的并集
         owners_set = list({*owners, *detected_in_remark.keys()})
         owner_count = len(owners_set)
 
-        # 构建姓名->百分比映射（从备注中提取，支持包含匹配）
-        perc_by_name = {}
+        perc_by_name = dict(detected_in_remark)
         for nm in owners_set:
-            if not nm:
+            if nm in perc_by_name:
                 continue
             try:
                 val = _find_ratio_in_remark(remark, nm)
