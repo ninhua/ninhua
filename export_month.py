@@ -102,7 +102,16 @@ CAMPUS_MAP = {
     "On": "悦书吧",
 }
 
+SPECIAL_RULES = [
+    {"title": "100元4次特殊提成", "amount_eq": 100.0, "times_eq": 4, "type": "fixed", "value": 20.0},
+    {"title": "29.9元1次课不计提成", "amount_eq": 29.9, "times_eq": 1, "type": "fixed", "value": 0.0},
+]
 
+""" - title：规则名称（用于明细标题，如“100元4次特殊提成”）
+- amount_eq：实收金额匹配值（可为空表示不限制）
+- times_eq：课次匹配值（可为空表示不限制）
+- type：fixed 或 percent
+- value：fixed 为固定金额；percent 为百分比（支持 0.03 或 3 都可识别为 3%） """
 def _first(v):
     if isinstance(v, (list, tuple)) and v:
         return v[0]
@@ -647,16 +656,33 @@ def main():
             return int(float(s))
         except Exception:
             return None
-    def _is_special_fee(amount, times):
+    def _find_special_rule(amount, times):
         try:
             amt = float(amount or 0.0)
         except Exception:
             amt = 0.0
         t = times
-        return (
-            (abs(amt - 100.0) < 1e-6 and t == 4) or
-            (abs(amt - 29.9) < 1e-6 and t == 1)
-        )
+        for r in SPECIAL_RULES:
+            ae = r.get("amount_eq")
+            te = r.get("times_eq")
+            ok_amt = True if ae is None else (abs(amt - float(ae)) < 1e-6)
+            ok_t = True if te is None else (t == te)
+            if ok_amt and ok_t:
+                return r
+        return None
+    def _is_special_fee(amount, times):
+        return _find_special_rule(amount, times) is not None
+    def _special_share(rule, base_share):
+        if not rule:
+            return 0.0
+        t = str(rule.get("type") or "").strip().lower()
+        v = float(rule.get("value") or 0.0)
+        if t == "fixed":
+            return round(v, 2)
+        if t == "percent":
+            rate = v/100.0 if v > 1 else v
+            return round(float(base_share or 0.0) * rate, 2)
+        return 0.0
 
     if pd is not None and isinstance(df_rows, pd.DataFrame):
         for _, r in df_rows.iterrows():
@@ -677,7 +703,8 @@ def main():
                 _keci_val = _to_int_safe(_keci_raw)
             except Exception:
                 _keci_val = None
-            _is_special = _is_special_fee(_real_amt_chk, _keci_val)
+            _rule_match = _find_special_rule(_real_amt_chk, _keci_val)
+            _is_special = _rule_match is not None
             if not _is_special:
                 teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str(r.get("校区") or "").strip()
@@ -713,7 +740,9 @@ def main():
                 "category": category,
                 "校区": campus,
                 "课次": r.get("课次"),
-                "is_special": _is_special
+                "is_special": _is_special,
+                "special_title": (_rule_match or {}).get("title", "") if _is_special else "",
+                "special_rule": _rule_match
             })
     else:
         # 非 pandas 场景，保守处理
@@ -734,7 +763,8 @@ def main():
                 _keci_val = _to_int_safe(_keci_raw)
             except Exception:
                 _keci_val = None
-            _is_special = _is_special_fee(_real_amt_chk, _keci_val)
+            _rule_match = _find_special_rule(_real_amt_chk, _keci_val)
+            _is_special = _rule_match is not None
             if not _is_special:
                 teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
             campus_raw = str((r.get("校区") if isinstance(r, dict) else "") or "").strip()
@@ -770,25 +800,21 @@ def main():
                     "category": category,
                     "校区": campus,
                     "课次": r.get("课次"),
-                    "is_special": _is_special
+                    "is_special": _is_special,
+                    "special_title": (_rule_match or {}).get("title", "") if _is_special else "",
+                    "special_rule": _rule_match
                 })
 
     # 生成汇总 DataFrame
-    # 预计算各老师“额外特殊提成”总额（目前：100元4次=20元/次；29.9元1次=0）
     special_sum_by_teacher = {}
     try:
         for _nm, _dets in teacher_details.items():
             ssum = 0.0
             for d in _dets:
-                try:
-                    _real_amt = float(d.get("实收") or 0.0)
-                except Exception:
-                    _real_amt = 0.0
-                _times = _to_int_safe(d.get("课次"))
-                if abs(_real_amt - 100.0) < 1e-6 and _times == 4:
-                    ssum = round(ssum + 20.0, 2)
-                elif abs(_real_amt - 29.9) < 1e-6 and _times == 1:
-                    ssum = round(ssum + 0.0, 2)
+                if d.get("is_special"):
+                    rule = d.get("special_rule")
+                    share_base = float(d.get("金额") or 0.0)
+                    ssum = round(ssum + _special_share(rule, share_base), 2)
             special_sum_by_teacher[_nm] = round(ssum, 2)
     except Exception:
         special_sum_by_teacher = {}
@@ -889,8 +915,7 @@ def main():
                     "备注": f"{prefix} " + " ".join(desc_parts)
                 })
             special_cum = 0.0
-            items_1004 = []
-            items_2991 = []
+            rule_items = {}
             teacher_special_by_campus_inline = {}
             def _parse_ds(ds):
                 try:
@@ -898,58 +923,25 @@ def main():
                 except Exception:
                     return datetime.min
             for d in dets:
-                try:
-                    real_amt = float(d.get("实收") or 0.0)
-                except Exception:
-                    real_amt = 0.0
-                times_v = _to_int_safe(d.get("课次"))
-                if d.get("is_special") and abs(real_amt - 100.0) < 1e-6 and times_v == 4:
-                    items_1004.append({"d": d, "share": 20.0, "ds": _parse_ds(d.get("日期"))})
-                elif d.get("is_special") and abs(real_amt - 29.9) < 1e-6 and times_v == 1:
-                    items_2991.append({"d": d, "share": 0.0, "ds": _parse_ds(d.get("日期"))})
-            if items_1004:
-                items_1004 = sorted(items_1004, key=lambda x: x["ds"])
+                if not d.get("is_special"):
+                    continue
+                title = d.get("special_title") or "特殊"
+                if title not in rule_items:
+                    rule_items[title] = []
+                rule_items[title].append({"d": d, "ds": _parse_ds(d.get("日期"))})
+            for title in sorted(rule_items.keys()):
+                items = sorted(rule_items[title], key=lambda x: x["ds"])
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
                     "提成总金额": "",
-                    "备注": "【特殊】100元4次固定20元提成"
+                    "备注": f"【特殊】{title}"
                 })
-                for it in items_1004:
+                for it in items:
                     d = it["d"]
-                    share = float(it["share"] or 0.0)
-                    special_cum = round(special_cum + share, 2)
-                    campus = str(d.get("校区") or "").strip()
-                    if campus:
-                        teacher_special_by_campus_inline[campus] = round(teacher_special_by_campus_inline.get(campus, 0.0) + share, 2)
-                    parts = []
-                    if d.get("日期"):
-                        parts.append(f"[{d['日期']}]")
-                    if d.get("姓名"):
-                        parts.append(f"姓名:{d['姓名']}")
-                    if d.get("科目"):
-                        parts.append(f"科目:{d['科目']}")
-                    if d.get("校区"):
-                        parts.append(f"校区:{d['校区']}")
-                    parts.append(f"特殊提成:{share}")
-                    parts.append(f"累计:{special_cum}")
-                    summary_rows.append({
-                        "提成老师": "",
-                        "总成交金额": "",
-                        "提成总金额": "",
-                        "备注": " ".join(parts)
-                    })
-            if items_2991:
-                items_2991 = sorted(items_2991, key=lambda x: x["ds"])
-                summary_rows.append({
-                    "提成老师": "",
-                    "总成交金额": "",
-                    "提成总金额": "",
-                    "备注": "【特殊】29.9元1次课不计提成"
-                })
-                for it in items_2991:
-                    d = it["d"]
-                    share = float(it["share"] or 0.0)
+                    rule = d.get("special_rule")
+                    base_share = float(d.get("金额") or 0.0)
+                    share = _special_share(rule, base_share)
                     special_cum = round(special_cum + share, 2)
                     campus = str(d.get("校区") or "").strip()
                     if campus and share != 0.0:
@@ -971,7 +963,7 @@ def main():
                         "提成总金额": "",
                         "备注": " ".join(parts)
                     })
-            if items_1004 or items_2991:
+            if rule_items:
                 if teacher_special_by_campus_inline:
                     for c in sorted(teacher_special_by_campus_inline.keys()):
                         summary_rows.append({
@@ -1016,9 +1008,6 @@ def main():
         })
 
     # ====================== 特殊规则区（可自由增删改）START ======================
-    # 规则：当“实收”为100且“课次”为4时，每位参与老师固定计 20 元特殊提成（与占比无关）
-    # 展示内容：按老师逐条列出 [日期] 姓名 科目 校区 课次 原实收 特殊金额(20) 占比 老师特殊(20)
-    # 如需调整或删除该规则，修改或移除本区域代码即可
     try:
         grand_special_sum = 0.0
         grand_special_by_campus = {}
@@ -1029,17 +1018,15 @@ def main():
             teacher_special_sum = 0.0
             teacher_special_by_campus = {}
             for d in dets:
-                try:
-                    real_amt = float(d.get("实收") or 0.0)
-                except Exception:
-                    real_amt = 0.0
-                times = _to_int_safe(d.get("课次"))
-                if abs(real_amt - 100.0) < 1e-6 and times == 4:
-                    teacher_share = 20.0
-                    teacher_special_sum = round(teacher_special_sum + teacher_share, 2)
-                    campus = str(d.get("校区") or "").strip()
-                    if campus:
-                        teacher_special_by_campus[campus] = round(teacher_special_by_campus.get(campus, 0.0) + teacher_share, 2)
+                if not d.get("is_special"):
+                    continue
+                rule = d.get("special_rule")
+                base_share = float(d.get("金额") or 0.0)
+                teacher_share = _special_share(rule, base_share)
+                teacher_special_sum = round(teacher_special_sum + teacher_share, 2)
+                campus = str(d.get("校区") or "").strip()
+                if campus and teacher_share != 0.0:
+                    teacher_special_by_campus[campus] = round(teacher_special_by_campus.get(campus, 0.0) + teacher_share, 2)
             if teacher_special_by_campus:
                 for c in sorted(teacher_special_by_campus.keys()):
                     grand_special_by_campus[c] = round(grand_special_by_campus.get(c, 0.0) + teacher_special_by_campus[c], 2)
