@@ -38,6 +38,9 @@ DEFAULT_ORG_ID = "1673585971079151616"
 
 FEES_SHEET_NAME = "收入管理"
 
+_FEE_LABELS_CACHE = {}
+_FEE_LABELS_LOADED = False
+
 
 def request_ticket(phone: str, password_hash: str, timeout: int = 15) -> str:
     """登录接口，请求 ticket
@@ -290,6 +293,34 @@ def _to_plain(val):
         inner = inner.strip().strip("'").strip('"')
         return inner
     return s
+
+def _normalize_campus(val: str) -> str | None:
+    """规范化校区：映射代码到中文校区名，取首个非空片段"""
+    s = _to_plain(val)
+    if not s:
+        return None
+    s = s.replace("，", "、")
+    parts = [p.strip() for p in s.split("、") if p and p.strip()]
+    token = parts[0] if parts else s.strip()
+    campus_map = {
+        "ON": "金溪",
+        "Ol": "缤果",
+        "Om": "澳尔美",
+        "On": "悦书吧",
+        "金溪": "金溪",
+        "缤果": "缤果",
+        "澳尔美": "澳尔美",
+        "悦书吧": "悦书吧",
+    }
+    if token in campus_map:
+        return campus_map[token]
+    up = token.upper()
+    cap = token[:1].upper() + token[1:].lower() if token else token
+    if up in campus_map:
+        return campus_map[up]
+    if cap in campus_map:
+        return campus_map[cap]
+    return token or None
 
 def _to_int_ex(val):
     """鲁棒整数解析：支持 [50]、'50.0'、单元素容器、NaN 等"""
@@ -663,6 +694,80 @@ def _fetch_parent_ids(ticket: str, enroll_id: str) -> list:
         print(f"[错误] 获取家长列表失败: {e}")
         return []
 
+def _fetch_fee_labels(ticket: str) -> list:
+    global _FEE_LABELS_LOADED, _FEE_LABELS_CACHE
+    if _FEE_LABELS_LOADED and _FEE_LABELS_CACHE:
+        return list(_FEE_LABELS_CACHE.values())
+    url = "https://api.leixiaofeng.net/wcmds/execute"
+    payload = [{
+        "name": "getLabelList",
+        "params": {"type": "学员费用", "orgId": DEFAULT_ORG_ID}
+    }]
+    data = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "ticket": ticket,
+        "Origin": "https://pc.leixiaofeng.net",
+        "Referer": "https://pc.leixiaofeng.net/",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0",
+        "Accept-Encoding": "gzip",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = resp.read()
+            if resp.info().get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+        obj = json.loads(body.decode("utf-8"))
+        res = obj.get("result", [])
+        labels = []
+        if res and isinstance(res[0], dict):
+            r = res[0].get("response") or {}
+            if isinstance(r, list):
+                labels = r
+            elif isinstance(r, dict):
+                for k in ("labelList", "list"):
+                    v = r.get(k)
+                    if isinstance(v, list):
+                        labels = v
+                        break
+                if not labels:
+                    for v in r.values():
+                        if isinstance(v, list):
+                            labels = v
+                            break
+        cache = {}
+        for it in labels:
+            if not isinstance(it, dict):
+                continue
+            lab = it.get("label") or it.get("name")
+            if lab:
+                cache[str(lab).strip()] = {
+                    "id": it.get("id"),
+                    "label": lab,
+                    "isCanDel": it.get("isCanDel", True)
+                }
+        _FEE_LABELS_CACHE = cache
+        _FEE_LABELS_LOADED = True
+        return list(cache.values())
+    except Exception as e:
+        print(f"[错误] 获取费用标签失败: {e}")
+        _FEE_LABELS_LOADED = True
+        _FEE_LABELS_CACHE = {}
+        return []
+
+def _resolve_charge_label(ticket: str, campus_text: object) -> Optional[dict]:
+    lab_name = _normalize_campus(campus_text)
+    if not lab_name:
+        return None
+    if not _FEE_LABELS_LOADED:
+        _fetch_fee_labels(ticket)
+    hit = _FEE_LABELS_CACHE.get(str(lab_name).strip())
+    if hit:
+        return hit
+    return None
+
 def _submit_new_charge(ticket: str, payload: dict) -> dict:
     url = "https://api.leixiaofeng.net/wcmds/execute"
     data = json.dumps([payload]).encode("utf-8")
@@ -745,7 +850,7 @@ def _pick_latest_log(logs: list) -> dict | None:
         return logs_with_dt[0][1]
     return logs[-1]
 
-def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charge_name: str) -> None:
+def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charge_name: str, submit_payload: dict | None = None) -> None:
     info = _fetch_charge_basic_info(ticket, charge_id)
     logs = []
     if isinstance(info, dict):
@@ -753,29 +858,119 @@ def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charg
         if isinstance(v, list):
             logs = v
     latest = _pick_latest_log(logs)
-    parts = []
-    if latest:
-        d = latest.get("createDate")
-        t = latest.get("type")
-        a = latest.get("amount")
-        times_v = latest.get("times")
-        memo = (latest.get("memo") or "").strip().replace("\n", " ")
+    def _fmt_latest(lg: dict | None) -> str:
+        if not lg:
+            return "  - 最近: 无日志"
+        d = lg.get("createDate")
+        t = lg.get("type")
+        a = lg.get("amount")
+        times_v = lg.get("times")
+        memo = (lg.get("memo") or "").strip().replace("\n", " ")
         segs = []
         if not _is_blank(d):
             segs.append(f"[{d}]")
         if not _is_blank(t):
-            segs.append(t)
-        if not _is_blank(a):
+            segs.append(str(t))
+        if a is not None and not _is_blank(a):
             segs.append(f"{a}")
-        if not _is_blank(times_v):
+        if times_v is not None and not _is_blank(times_v):
             segs.append(f"(课次:{times_v})")
-        recent_line = "  - 最近: " + (" ".join(segs) if segs else "")
-        det_lines = [recent_line] if segs else []
+        base = "  - 最近: " + (" ".join(segs) if segs else "")
         if not _is_blank(memo):
-            det_lines.append(f"  - 摘要: {memo[:120]}")
-        entry = "\n".join([f"- {charge_name or charge_id}"] + det_lines) if det_lines else f"- {charge_name or charge_id}"
-    else:
-        entry = f"- {charge_name or charge_id}\n  - 最近: 无日志"
+            return base + f"\n  - 摘要: {memo[:200]}"
+        return base
+    def _ms_to_str(ms: object) -> str:
+        try:
+            if ms is None:
+                return ""
+            msf = int(float(ms))
+            from datetime import datetime
+            return datetime.fromtimestamp(msf/1000).strftime("%Y.%m.%d")
+        except Exception:
+            return ""
+    # 提交字段尽可能详细地写入系统变动
+    table_name = str(rec.get("姓名") or "").strip()
+    table_fee = str(rec.get("费用名称") or "").strip()
+    table_times = rec.get("课次")
+    table_orig_times = rec.get("原课时")
+    table_real = rec.get("实收金额")
+    table_payway = rec.get("支付方式")
+    table_end = rec.get("有效期至")
+    table_remark = rec.get("备注")
+    table_campus = rec.get("校区")
+    # 尝试从费用基础信息中抓取关键信息
+    basic = info if isinstance(info, dict) else {}
+    b_charge = (basic.get("chargeInfo") or {}) if isinstance(basic.get("chargeInfo"), dict) else {}
+    # 优先使用提交数据中的标签与金额等字段，其次再用系统查询结果
+    p = (submit_payload or {}).get("params") if isinstance(submit_payload, dict) else None
+    label_obj = None
+    if isinstance(p, dict) and isinstance(p.get("chargeLabel"), dict):
+        label_obj = p.get("chargeLabel")
+    elif isinstance(b_charge.get("chargeLabel"), dict):
+        label_obj = b_charge.get("chargeLabel")
+    label_txt = None
+    if label_obj:
+        lab = label_obj.get("label") or label_obj.get("name")
+        lid = label_obj.get("id")
+        label_txt = f"{lab}({lid})" if lab or lid else None
+    lines = []
+    lines.append(f"- 费用: {charge_name or charge_id}")
+    if table_name:
+        lines.append(f"  - 学员: {table_name}")
+    if table_fee:
+        lines.append(f"  - 表格费用名称: {table_fee}")
+    if table_campus:
+        lines.append(f"  - 表格校区: {_normalize_campus(table_campus) or table_campus}")
+    # 基础信息金额与课时
+    amt_fields = []
+    for k in ("originAmount", "derateAmount", "afterDiscountAmount", "realChargeAmount"):
+        v = (p.get(k) if isinstance(p, dict) and p.get(k) is not None else b_charge.get(k))
+        if v is not None and not _is_blank(v):
+            cname = {"originAmount":"原价","derateAmount":"减免","afterDiscountAmount":"折后","realChargeAmount":"实收"}[k]
+            amt_fields.append(f"{cname}:{v}")
+    times_fields = []
+    for k in ("buyTimes","giveTimes","totalTimes"):
+        v = (p.get(k) if isinstance(p, dict) and p.get(k) is not None else b_charge.get(k))
+        if v is not None and not _is_blank(v):
+            cname = {"buyTimes":"购买","giveTimes":"赠送","totalTimes":"总课时"}[k]
+            times_fields.append(f"{cname}:{v}")
+    if amt_fields:
+        lines.append("  - 金额: " + "，".join(amt_fields))
+    if times_fields or (table_times is not None or table_orig_times is not None):
+        extra = []
+        if table_orig_times is not None:
+            extra.append(f"表原课时:{table_orig_times}")
+        if table_times is not None:
+            extra.append(f"表总课时:{table_times}")
+        tail = ("；" + "，".join(extra)) if extra else ""
+        lines.append("  - 课时: " + ("，".join(times_fields) if times_fields else "") + tail)
+    # 支付与有效期等
+    pay_way = (p.get("payWay") if isinstance(p, dict) and p.get("payWay") not in (None,"") else b_charge.get("payWay"))
+    pay_date = _ms_to_str(p.get("payDate") if isinstance(p, dict) and p.get("payDate") is not None else b_charge.get("payDate"))
+    end_date = _ms_to_str(p.get("endTime") if isinstance(p, dict) and p.get("endTime") is not None else b_charge.get("endTime"))
+    payer = (p.get("payerName") if isinstance(p, dict) and p.get("payerName") else b_charge.get("payerName"))
+    sale = (p.get("salePersonName") if isinstance(p, dict) and p.get("salePersonName") else (b_charge.get("salePersonName") or b_charge.get("salePerson")))
+    if pay_way or table_payway:
+        lines.append(f"  - 支付方式: {pay_way or table_payway}")
+    if payer:
+        lines.append(f"  - 缴费人: {payer}")
+    if sale:
+        lines.append(f"  - 销售人: {sale}")
+    if end_date or table_end:
+        lines.append(f"  - 有效期至: {end_date or table_end}")
+    if pay_date:
+        lines.append(f"  - 支付日期: {pay_date}")
+    if label_txt:
+        lines.append(f"  - 费用标签: {label_txt}")
+    if not label_txt and table_campus:
+        lines.append(f"  - 费用标签(表格): {_normalize_campus(table_campus) or table_campus}")
+    # 备注
+    b_remark = (p.get("remark") if isinstance(p, dict) and p.get("remark") else b_charge.get("remark"))
+    if table_remark or b_remark:
+        lines.append(f"  - 备注: {(str(b_remark).strip() if b_remark else str(table_remark).strip())[:300]}")
+    # 最新日志
+    lines.append(_fmt_latest(latest))
+    entry = "\n".join(lines)
     upd = globals().get("update_dbt")
     if upd:
         try:
@@ -841,8 +1036,44 @@ def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str
         latest = filtered[0]
     elif logs:
         latest = logs[0]
+    lines = [f"- {charge_name_or_id}"]
+    # 将表格字段也写入概览
+    table_name = rec.get("姓名")
+    table_fee = rec.get("费用名称")
+    table_times = rec.get("课次")
+    table_orig_times = rec.get("原课时")
+    table_real = rec.get("实收金额")
+    table_payway = rec.get("支付方式")
+    table_end = rec.get("有效期至")
+    table_remark = rec.get("备注")
+    table_campus = rec.get("校区")
+    if table_name:
+        lines.append(f"  - 学员: {table_name}")
+    if table_fee:
+        lines.append(f"  - 表格费用名称: {table_fee}")
+    if table_campus:
+        lines.append(f"  - 表格校区: {_normalize_campus(table_campus) or table_campus}")
+    amt_parts = []
+    if table_real is not None and not _is_blank(table_real):
+        amt_parts.append(f"实收:{table_real}")
+    if amt_parts:
+        lines.append("  - 金额: " + "，".join(amt_parts))
+    ks_parts = []
+    if table_orig_times is not None:
+        ks_parts.append(f"原:{table_orig_times}")
+    if table_times is not None:
+        ks_parts.append(f"总:{table_times}")
+    if ks_parts:
+        lines.append("  - 课时: " + "，".join(ks_parts))
+    if table_payway:
+        lines.append(f"  - 支付方式: {table_payway}")
+    if table_end:
+        lines.append(f"  - 有效期至: {table_end}")
+    if table_remark:
+        lines.append(f"  - 备注: {str(table_remark)[:300]}")
+    # 最近日志
     if latest is None:
-        entry = f"- {charge_name_or_id}\n  - 最近: 无日志"
+        lines.append("  - 最近: 无日志")
     else:
         d = latest.get("createDate")
         t = latest.get("type")
@@ -853,16 +1084,15 @@ def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str
         if not _is_blank(d):
             segs.append(f"[{d}]")
         if not _is_blank(t):
-            segs.append(t)
-        if not _is_blank(a):
+            segs.append(str(t))
+        if a is not None and not _is_blank(a):
             segs.append(f"{a}")
-        if not _is_blank(times_v):
+        if times_v is not None and not _is_blank(times_v):
             segs.append(f"(课次:{times_v})")
-        recent_line = "  - 最近: " + (" ".join(segs) if segs else "")
-        det_lines = [recent_line] if segs else []
+        lines.append("  - 最近: " + (" ".join(segs) if segs else ""))
         if not _is_blank(memo):
-            det_lines.append(f"  - 摘要: {memo[:120]}")
-        entry = "\n".join([f"- {charge_name_or_id}"] + det_lines) if det_lines else f"- {charge_name_or_id}"
+            lines.append(f"  - 摘要: {memo[:200]}")
+    entry = "\n".join(lines)
     upd = globals().get("update_dbt")
     if upd:
         try:
@@ -920,7 +1150,7 @@ def _fetch_enroll_charge_list(ticket: str, enroll_id: str) -> list:
         print(f"[错误] 获取学员费用列表失败: {e}")
         return []
 
-def _build_follow_charge_payload(rec: dict, enroll_id: str, charge_id: str, payer: dict) -> dict:
+def _build_follow_charge_payload(ticket: str, rec: dict, enroll_id: str, charge_id: str, payer: dict) -> dict:
     name = str(rec.get("姓名") or "").strip()
     fee_name = str(rec.get("费用名称") or "").strip()
     orig_times = rec.get("原课时")
@@ -952,6 +1182,8 @@ def _build_follow_charge_payload(rec: dict, enroll_id: str, charge_id: str, paye
         after_discount_amount = None
     effective_str = _extract_date_str(rec.get("有效期至"))
     today_str = _now_str_dots()
+    campus_label = _normalize_campus(rec.get("校区"))
+    charge_label_obj = _resolve_charge_label(ticket, rec.get("校区"))
     base_lines = [
         f"缴费类型：按课时缴费",
         f"缴费名称：{charge_name_final if fee_name else '费用'}",
@@ -971,7 +1203,7 @@ def _build_follow_charge_payload(rec: dict, enroll_id: str, charge_id: str, paye
         f"总课时：{total_times if total_times is not None else ''}",
         f"销售人：{sale_person_name}",
         f"最近缴费日期：{today_str}",
-        f"费用标签：无",
+        f"费用标签：{campus_label or '无'}",
     ]
     new_remark = "\n".join(base_lines)
     payload = {
@@ -1003,7 +1235,7 @@ def _build_follow_charge_payload(rec: dict, enroll_id: str, charge_id: str, paye
             "salePersonName": sale_person_name,
             "salePersonId": sale_person_id,
             "materialCosts": None,
-            "chargeLabel": rec.get("校区"),
+            "chargeLabel": charge_label_obj,
             "medias": [],
             "startDate": None,
             "overflowTimes": 0,
@@ -1019,6 +1251,39 @@ def _build_follow_charge_payload(rec: dict, enroll_id: str, charge_id: str, paye
     }
     return payload
 
+def _post_submit_query(ticket: str, enroll_id: str, charge_id: str, rec: dict) -> None:
+    start_iso = _to_iso_z(rec.get("收入日期"))
+    end_iso = _now_iso_z()
+    logs = _fetch_charge_logs_internal(ticket, str(enroll_id), start_iso, end_iso)
+    if not logs:
+        print("[查询] 提交后未找到费用记录")
+        return
+    tgt = []
+    for lg in logs:
+        cid = str(lg.get("chargeId") or "")
+        if not charge_id or cid == str(charge_id):
+            tgt.append(lg)
+    if not tgt:
+        print("[查询] 提交后无匹配该费用ID的记录")
+        return
+    print(f"[查询] 提交后匹配到 {len(tgt)} 条记录")
+    for lg in tgt:
+        d = lg.get("createDate")
+        t = lg.get("type")
+        a = lg.get("amount")
+        tv = lg.get("times")
+        memo = (lg.get("memo") or "")[:60]
+        segs = []
+        if d:
+            segs.append(f"[{d}]")
+        if t:
+            segs.append(str(t))
+        if a is not None:
+            segs.append(f"{a}")
+        if tv is not None:
+            segs.append(f"(课次:{tv})")
+        tail = f" | {memo}" if memo else ""
+        print("  - " + " ".join(segs) + tail)
 def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
     name = str(rec.get("姓名") or "").strip()
     entered_flag = rec.get("是否录入系统")
@@ -1061,11 +1326,12 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             payer = parents[0]
         courses = _fetch_course_ids(ticket)
         course_id = _choose_course_id(courses, rec.get("费用名称"))
-        payload_new = _build_new_charge_payload(rec, str(eid), payer or {}, course_id)
+        payload_new = _build_new_charge_payload(ticket, rec, str(eid), payer or {}, course_id)
         ret_new = _submit_new_charge(ticket, payload_new)
         cid_new = ret_new.get("chargeId")
         if cid_new:
-            _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"))
+            _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"), payload_new)
+        _post_submit_query(ticket, str(eid), str(cid_new), rec)
         return
     print(f"[调试] {name} 费用列表条目数: {len(charges)}")
     for it in charges:
@@ -1098,7 +1364,7 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             ti = _to_int_ex(lg.get("times"))
             if (rec_times_int is not None) and (ti == rec_times_int):
                 dup_logs.append(lg)
-    if dup_logs:
+    if dup_logs and target:
         print(f"[跳过] {name} 续费：区间内已存在相同课次的费用记录，避免重复录入")
         upd = globals().get("update_dbt")
         if upd:
@@ -1122,11 +1388,11 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             payer = parents[0]
         courses = _fetch_course_ids(ticket)
         course_id = _choose_course_id(courses, rec.get("费用名称"))
-        payload_new = _build_new_charge_payload(rec, str(eid), payer or {}, course_id)
+        payload_new = _build_new_charge_payload(ticket, rec, str(eid), payer or {}, course_id)
         ret_new = _submit_new_charge(ticket, payload_new)
         cid_new = ret_new.get("chargeId")
         if cid_new:
-            _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"))
+            _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"), payload_new)
         return
     charge_id = target.get("chargeId") or target.get("id")
     parents = _fetch_parent_ids(ticket, str(eid))
@@ -1138,13 +1404,14 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             break
     if not payer and parents:
         payer = parents[0]
-    payload = _build_follow_charge_payload(rec, str(eid), str(charge_id), payer or {})
+    payload = _build_follow_charge_payload(ticket, rec, str(eid), str(charge_id), payer or {})
     ret_follow = _submit_new_charge(ticket, payload)
     cid_follow = ret_follow.get("chargeId")
     if cid_follow:
-        _write_system_change_by_charge(ticket, rec, cid_follow, payload["params"].get("chargeName"))
+        _write_system_change_by_charge(ticket, rec, cid_follow, payload["params"].get("chargeName"), payload)
+        _post_submit_query(ticket, str(eid), str(cid_follow), rec)
 
-def _build_new_charge_payload(rec: dict, enroll_id: str, payer: dict, course_id: str) -> dict:
+def _build_new_charge_payload(ticket: str, rec: dict, enroll_id: str, payer: dict, course_id: str) -> dict:
     name = str(rec.get("姓名") or "").strip()
     fee_name = str(rec.get("费用名称") or "").strip()
     orig_times = rec.get("原课时")
@@ -1176,6 +1443,8 @@ def _build_new_charge_payload(rec: dict, enroll_id: str, payer: dict, course_id:
         after_discount_amount = None
     effective_str = _extract_date_str(rec.get("有效期至"))
     today_str = _now_str_dots()
+    campus_label_new = _normalize_campus(rec.get("校区"))
+    charge_label_obj = _resolve_charge_label(ticket, rec.get("校区"))
     base_lines = [
         f"缴费类型：按课时缴费",
         f"缴费名称：{charge_name_final if fee_name else '费用'}",
@@ -1195,7 +1464,7 @@ def _build_new_charge_payload(rec: dict, enroll_id: str, payer: dict, course_id:
         f"总课时：{total_times if total_times is not None else ''}",
         f"销售人：{sale_person_name}",
         f"最近缴费日期：{today_str}",
-        f"费用标签：无",
+        f"费用标签：{campus_label_new or '无'}",
     ]
     new_remark = "\n".join(base_lines)
     payload = {
@@ -1228,7 +1497,7 @@ def _build_new_charge_payload(rec: dict, enroll_id: str, payer: dict, course_id:
             "salePersonName": sale_person_name,
             "salePersonId": sale_person_id,
             "materialCosts": None,
-            "chargeLabel": rec.get("校区"),
+            "chargeLabel": charge_label_obj,
             "medias": [],
             "startDate": None,
             "newRemark": new_remark,
@@ -1296,11 +1565,11 @@ def _process_record(ticket: str, rec: dict) -> None:
                     payer = parents[0]
                 courses = _fetch_course_ids(ticket)
                 course_id = _choose_course_id(courses, rec.get("费用名称"))
-                payload = _build_new_charge_payload(rec, final_eid, payer or {}, course_id)
+                payload = _build_new_charge_payload(ticket, rec, final_eid, payer or {}, course_id)
                 ret = _submit_new_charge(ticket, payload)
                 cid = ret.get("chargeId")
                 if cid:
-                    _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"))
+                    _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"), payload)
             elif not final_eid:
                 print("[调试] 无法获取 enrollId（费用为空且档案不含ID），暂不查询家长/新增费用")
             return
@@ -1319,11 +1588,11 @@ def _process_record(ticket: str, rec: dict) -> None:
             parents = _fetch_parent_ids(ticket, enroll_id)
             payer = parents[0] if parents else {}
             course_id = _choose_course_id(courses, rec.get("费用名称"))
-            payload = _build_new_charge_payload(rec, enroll_id, payer, course_id)
+            payload = _build_new_charge_payload(ticket, rec, enroll_id, payer, course_id)
             ret = _submit_new_charge(ticket, payload)
             cid = ret.get("chargeId")
             if cid:
-                _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"))
+                _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"), payload)
         return
     print(f"[信息] 未识别的新/老生类型: {tp} ({name})")
 
@@ -1369,7 +1638,7 @@ def main() -> None:
                         {"field": "新/老生", "op": "Intersected", "values": ["新生","老生"]},
                     ],
                 }
-            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name=FEES_SHEET_NAME, condition=condition)
+            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期", "校区"], sheet_name=FEES_SHEET_NAME, condition=condition)
             records = []
             for _rid, row in df.iterrows():
                 records.append({
@@ -1387,7 +1656,8 @@ def main() -> None:
                     "支付方式": _to_plain(row.get("支付方式")),
                     "实收金额": _to_float_ex(row.get("实收金额")),
                     "备注": _to_plain(row.get("备注")),
-                    "收入日期": _extract_date_str(row.get("收入日期"))
+                    "收入日期": _extract_date_str(row.get("收入日期")),
+                    "校区": _to_plain(row.get("校区")),
                 })
             target_id = _first(ctx.get("id") or ctx.get("_rid"))
             target_name = ctx_name

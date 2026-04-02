@@ -324,6 +324,32 @@ def _to_str(val):
     return s
 
 
+def _normalize_campus(val: str) -> str:
+    s = _to_str(val)
+    if not s:
+        return ""
+    s = s.replace("，", "、")
+    token = s.split("、")[0].strip()
+    campus_map = {
+        "ON": "金溪",
+        "Ol": "缤果",
+        "Om": "澳尔美",
+        "On": "悦书吧",
+        "金溪": "金溪",
+        "缤果": "缤果",
+        "澳尔美": "澳尔美",
+        "悦书吧": "悦书吧",
+    }
+    if token in campus_map:
+        return campus_map[token]
+    up = token.upper()
+    cap = token[:1].upper() + token[1:].lower() if token else token
+    if up in campus_map:
+        return campus_map[up]
+    if cap in campus_map:
+        return campus_map[cap]
+    return token
+
 def _is_blank(val) -> bool:
     """判空工具：支持 None、空串、'nan'/'none'/'null' 字符串与 NaN"""
     if val is None:
@@ -482,7 +508,7 @@ def main() -> None:
                         ],
                     }
                 df = dbt_func(
-                    field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生"],
+                    field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生", "备注", "校区", "支付方式", "有效期至", "实收金额", "课程费用", "原课时"],
                     sheet_name="收入管理",
                     condition=condition,
                 )
@@ -497,6 +523,13 @@ def main() -> None:
                         "课次": row.get("课次"),
                         "费用名称": _to_str(row.get("费用名称")),
                         "新/老生": _to_str(row.get("新/老生")),
+                        "备注": _to_str(row.get("备注")),
+                        "校区": _to_str(row.get("校区")),
+                        "支付方式": _to_str(row.get("支付方式")),
+                        "有效期至": _to_str(row.get("有效期至")),
+                        "实收金额": row.get("实收金额"),
+                        "课程费用": row.get("课程费用"),
+                        "原课时": row.get("原课时"),
                     })
                 
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
@@ -762,33 +795,65 @@ def main() -> None:
                             if nearest_dict:
                                 title = (chargeName or nearest_dict.get("chargeId") or "").strip()
                                 if title:
-                                    parts = []
                                     d = nearest_dict.get("createDate")
                                     t = nearest_dict.get("type")
                                     a = nearest_dict.get("amount")
                                     times_v = nearest_dict.get("times")
                                     memo = (nearest_dict.get("memo") or "").strip().replace("\n", " ")
+                                    lines = []
+                                    lines.append(f"- {title}")
+                                    if not _is_blank(name):
+                                        lines.append(f"  - 学员: {name}")
+                                    if not _is_blank(sheet_charge_name):
+                                        lines.append(f"  - 表格费用名称: {sheet_charge_name}")
+                                    campus_txt = _normalize_campus(rec.get("校区"))
+                                    if campus_txt:
+                                        lines.append(f"  - 表格校区: {campus_txt}")
+                                    amt_parts = []
+                                    if not _is_blank(rec.get("课程费用")):
+                                        amt_parts.append(f"原价:{rec.get('课程费用')}")
+                                    if not _is_blank(rec.get("实收金额")):
+                                        amt_parts.append(f"实收:{rec.get('实收金额')}")
+                                    if amt_parts:
+                                        lines.append("  - 金额: " + "，".join(amt_parts))
+                                    ks_parts = []
+                                    if not _is_blank(rec.get("原课时")):
+                                        ks_parts.append(f"原:{rec.get('原课时')}")
+                                    if not _is_blank(rec.get("课次")):
+                                        ks_parts.append(f"总:{rec.get('课次')}")
+                                    if ks_parts:
+                                        lines.append("  - 课时: " + "，".join(ks_parts))
+                                    if not _is_blank(rec.get("支付方式")):
+                                        lines.append(f"  - 支付方式: {rec.get('支付方式')}")
+                                    if not _is_blank(rec.get("有效期至")):
+                                        lines.append(f"  - 有效期至: {rec.get('有效期至')}")
+                                    if not _is_blank(rec.get("备注")):
+                                        lines.append(f"  - 备注: {str(rec.get('备注'))[:300]}")
+                                    segs = []
                                     if not _is_blank(d):
-                                        parts.append(f"[{d}]")
+                                        segs.append(f"[{d}]")
                                     if not _is_blank(t):
-                                        parts.append(t)
+                                        segs.append(t)
                                     if not _is_blank(a):
-                                        parts.append(f"{a}")
+                                        segs.append(f"{a}")
                                     if not _is_blank(times_v):
-                                        parts.append(f"(课次:{times_v})")
-                                    recent_line = "  - 最近: " + (" ".join(parts) if parts else "")
-                                    lines = [f"- {title}", recent_line]
+                                        segs.append(f"(课次:{times_v})")
+                                    recent_line = "  - 最近: " + (" ".join(segs) if segs else "")
+                                    lines.append(recent_line)
                                     if not _is_blank(memo):
-                                        lines.append(f"  - 摘要: {memo[:120]}")
+                                        lines.append(f"  - 摘要: {memo[:200]}")
                                     update_item["系统变动"] = "\n".join(lines)
-                                    # 是否录入系统置1（表格课次命中系统课次）
-                                    if rec_times_int is not None and rec_times_int in sys_times_set:
+                                    # 是否录入系统置1：课次命中且费用名称匹配
+                                    sheet_charge_name_norm = (_to_str(sheet_charge_name or "").strip().lower())
+                                    title_norm = (title or "").strip().lower()
+                                    name_match = (not sheet_charge_name_norm) or (sheet_charge_name_norm in title_norm) or (title_norm in sheet_charge_name_norm)
+                                    if name_match and rec_times_int is not None and rec_times_int in sys_times_set:
                                         update_item["是否录入系统"] = 1
                                         rec_flag = True
-                                        rec_reason = "课次匹配"
+                                        rec_reason = "课次与名称匹配"
                                     else:
                                         rec_flag = False
-                                        rec_reason = "未命中系统课次"
+                                        rec_reason = "未命中系统课次或名称不匹配"
                             else:
                                 # 写入原因
                                 reason_msg = "未找到最近变动记录"
@@ -928,8 +993,11 @@ def main() -> None:
                             reason_msg = reason_by_rid.get(rid)
                             if reason_msg:
                                 update_item["系统变动"] = f"- 未找到系统变动\n  - 原因: {reason_msg}"
-                        # 仅当系统中存在与表格相同的课次时才设置“是否录入系统”为1
-                        if not experience_notes.get(rid) and rec_times_int is not None and rec_times_int in sys_times_sorted:
+                        # 仅当系统中存在与表格相同课次且费用名称匹配时才设置“是否录入系统”为1
+                        sheet_charge_name_norm = (_to_str(rec.get("费用名称") or "").strip().lower())
+                        joined_md = "\n".join(parts).lower() if parts else ""
+                        name_match_batch = (not sheet_charge_name_norm) or (sheet_charge_name_norm in joined_md)
+                        if not experience_notes.get(rid) and name_match_batch and rec_times_int is not None and rec_times_int in sys_times_sorted:
                             update_item["是否录入系统"] = 1
                         # 仅当确有需要更新的字段时才推送
                         if len(update_item.keys()) > 1:

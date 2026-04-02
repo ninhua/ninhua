@@ -1,0 +1,1981 @@
+{
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "WebInspector",
+      "version": "537.36"
+    },
+    "pages": [],
+    "entries": [
+      {
+        "_connectionId": "6505",
+        "_initiator": {
+          "type": "script",
+          "stack": {
+            "callFrames": [
+              {
+                "functionName": "m",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 37852
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8485
+              },
+              {
+                "functionName": "onScheduleTask",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 5658
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8384
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 4499
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 4850
+              },
+              {
+                "functionName": "p",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 16887
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 38142
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 19444
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11749499
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1622107
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621893
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11207946
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2300210
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3259684
+              },
+              {
+                "functionName": "i",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 20179548
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11208577
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11208452
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11208275
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3094462
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 5703686
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1622107
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621893
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11207946
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 6564517
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1082942
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 12481137
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2300210
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 10230059
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2300210
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 10235309
+              },
+              {
+                "functionName": "t",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 14688
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 10234368
+              },
+              {
+                "functionName": "push.6OO0.n.ngOnInit",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1495585
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2683453
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2683496
+              },
+              {
+                "functionName": "la",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2684819
+              },
+              {
+                "functionName": "Aa",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2692860
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 16182076
+              },
+              {
+                "functionName": "updateDirectives",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2689631
+              },
+              {
+                "functionName": "ta",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2681400
+              },
+              {
+                "functionName": "da",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2688344
+              },
+              {
+                "functionName": "ua",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2687742
+              },
+              {
+                "functionName": "ta",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2681544
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2662922
+              },
+              {
+                "functionName": "push.6Cds.e.createDynamicComponent",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1343084
+              },
+              {
+                "functionName": "push.6Cds.e.ngOnInit",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1338460
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2683453
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2683496
+              },
+              {
+                "functionName": "la",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2684819
+              },
+              {
+                "functionName": "Aa",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2692860
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 9107835
+              },
+              {
+                "functionName": "updateDirectives",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2689631
+              },
+              {
+                "functionName": "ta",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2681400
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2662922
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2617063
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2617034
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2615388
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8060
+              },
+              {
+                "functionName": "onInvoke",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2606516
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8000
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 3237
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2607233
+              },
+              {
+                "functionName": "next",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2615371
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2605040
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3096632
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3095777
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3094791
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3094462
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 4545442
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2604821
+              },
+              {
+                "functionName": "bt",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2607689
+              },
+              {
+                "functionName": "Ot",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2607946
+              },
+              {
+                "functionName": "onInvokeTask",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2606456
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8665
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 3928
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 9834
+              },
+              {
+                "functionName": "y",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 20755
+              },
+              {
+                "functionName": "b",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 20985
+              }
+            ]
+          }
+        },
+        "_priority": "High",
+        "_resourceType": "xhr",
+        "cache": {},
+        "connection": "443",
+        "request": {
+          "method": "POST",
+          "url": "https://api.leixiaofeng.net/wcmds/execute",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json, text/plain, */*"
+            },
+            {
+              "name": "Accept-Encoding",
+              "value": "gzip, deflate, br, zstd"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6"
+            },
+            {
+              "name": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "name": "Content-Length",
+              "value": "182"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Host",
+              "value": "api.leixiaofeng.net"
+            },
+            {
+              "name": "Origin",
+              "value": "https://pc.leixiaofeng.net"
+            },
+            {
+              "name": "Referer",
+              "value": "https://pc.leixiaofeng.net/"
+            },
+            {
+              "name": "Sec-Fetch-Dest",
+              "value": "empty"
+            },
+            {
+              "name": "Sec-Fetch-Mode",
+              "value": "cors"
+            },
+            {
+              "name": "Sec-Fetch-Site",
+              "value": "same-site"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua",
+              "value": "\"Not:A-Brand\";v=\"99\", \"Microsoft Edge\";v=\"145\", \"Chromium\";v=\"145\""
+            },
+            {
+              "name": "sec-ch-ua-mobile",
+              "value": "?0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"Windows\""
+            },
+            {
+              "name": "ticket",
+              "value": "1775113443601234"
+            }
+          ],
+          "queryString": [],
+          "cookies": [],
+          "headersSize": 728,
+          "bodySize": 182,
+          "postData": {
+            "mimeType": "application/json",
+            "text": "[{\"name\":\"getLabelList\",\"params\":{\"type\":\"学员费用\",\"orgId\":\"1673585971079151616\"}},{\"name\":\"getAndSetCaiWuRefreshDate\",\"params\":{\"type\":\"获取\",\"orgId\":\"1673585971079151616\"}}]"
+          }
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Access-Control-Allow-Credentials",
+              "value": "true"
+            },
+            {
+              "name": "Access-Control-Allow-Origin",
+              "value": "*"
+            },
+            {
+              "name": "Cache-Control",
+              "value": "no-cache, no-store, max-age=0, must-revalidate"
+            },
+            {
+              "name": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "name": "Content-Encoding",
+              "value": "gzip"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "name": "Date",
+              "value": "Thu, 02 Apr 2026 10:40:55 GMT"
+            },
+            {
+              "name": "Expires",
+              "value": "0"
+            },
+            {
+              "name": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "name": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "name": "Vary",
+              "value": "Accept-Encoding"
+            },
+            {
+              "name": "Vary",
+              "value": "Origin"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Method"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Headers"
+            },
+            {
+              "name": "Vary",
+              "value": "Origin"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Method"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Headers"
+            },
+            {
+              "name": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "name": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "name": "X-XSS-Protection",
+              "value": "1; mode=block"
+            }
+          ],
+          "cookies": [],
+          "content": {
+            "size": 894,
+            "mimeType": "application/json",
+            "compression": 422,
+            "text": "{\"result\":[{\"response\":{\"list\":[{\"id\":\"2039628756598927360\",\"label\":\"缤果\",\"isCanDel\":true},{\"id\":\"2039631148874739712\",\"label\":\"悦书吧\",\"isCanDel\":true},{\"id\":\"2039631148878934016\",\"label\":\"澳尔美\",\"isCanDel\":true},{\"id\":\"2039631148878934017\",\"label\":\"金溪\",\"isCanDel\":true}]},\"name\":\"getLabelList\"},{\"response\":{\"result\":true,\"day\":11,\"oldDay\":11,\"displayDay\":\"次月10日\",\"currentTime\":1775126455788,\"orgTeacherList\":[{\"id\":\"1673591175073759233\",\"name\":\"芳芳老师\",\"isGrant\":false},{\"id\":\"1679028780288454656\",\"name\":\"抚州陈老师\",\"isGrant\":false},{\"id\":\"1679397638392262656\",\"name\":\"抚州邹跃芳Anni老师\",\"isGrant\":false},{\"id\":\"1677957456333901825\",\"name\":\"李洋\",\"isGrant\":false},{\"id\":\"1673591925078228993\",\"name\":\"甜甜老师\",\"isGrant\":false},{\"id\":\"1673591251347177472\",\"name\":\"小熊老师\",\"isGrant\":false}]},\"name\":\"getAndSetCaiWuRefreshDate\"}],\"code\":200}"
+          },
+          "redirectURL": "",
+          "headersSize": 630,
+          "bodySize": 472,
+          "_transferSize": 1102,
+          "_error": null,
+          "_fetchedViaServiceWorker": false
+        },
+        "serverIPAddress": "203.195.251.124",
+        "startedDateTime": "2026-04-02T10:40:57.850Z",
+        "time": 95.42399999918416,
+        "timings": {
+          "blocked": 42.70500000012363,
+          "dns": -1,
+          "ssl": -1,
+          "connect": -1,
+          "send": 0.29499999999999993,
+          "wait": 49.60899999923282,
+          "receive": 2.8149999998277053,
+          "_blocked_queueing": 35.83900000012363,
+          "_workerStart": -1,
+          "_workerReady": -1,
+          "_workerFetchStart": -1,
+          "_workerRespondWithSettled": -1
+        }
+      },
+      {
+        "_connectionId": "6505",
+        "_initiator": {
+          "type": "preflight",
+          "url": "https://api.leixiaofeng.net/wcmds/execute",
+          "requestId": "10540.288"
+        },
+        "_priority": "High",
+        "_resourceType": "preflight",
+        "cache": {},
+        "connection": "443",
+        "request": {
+          "method": "OPTIONS",
+          "url": "https://api.leixiaofeng.net/wcmds/execute",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "*/*"
+            },
+            {
+              "name": "Accept-Encoding",
+              "value": "gzip, deflate, br, zstd"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6"
+            },
+            {
+              "name": "Access-Control-Request-Headers",
+              "value": "content-type,ticket"
+            },
+            {
+              "name": "Access-Control-Request-Method",
+              "value": "POST"
+            },
+            {
+              "name": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "name": "Host",
+              "value": "api.leixiaofeng.net"
+            },
+            {
+              "name": "Origin",
+              "value": "https://pc.leixiaofeng.net"
+            },
+            {
+              "name": "Referer",
+              "value": "https://pc.leixiaofeng.net/"
+            },
+            {
+              "name": "Sec-Fetch-Dest",
+              "value": "empty"
+            },
+            {
+              "name": "Sec-Fetch-Mode",
+              "value": "cors"
+            },
+            {
+              "name": "Sec-Fetch-Site",
+              "value": "same-site"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0"
+            }
+          ],
+          "queryString": [],
+          "cookies": [],
+          "headersSize": 580,
+          "bodySize": 0
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Access-Control-Allow-Headers",
+              "value": "content-type, ticket"
+            },
+            {
+              "name": "Access-Control-Allow-Methods",
+              "value": "GET,POST"
+            },
+            {
+              "name": "Access-Control-Allow-Origin",
+              "value": "*"
+            },
+            {
+              "name": "Cache-Control",
+              "value": "no-cache, no-store, max-age=0, must-revalidate"
+            },
+            {
+              "name": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "name": "Content-Length",
+              "value": "0"
+            },
+            {
+              "name": "Date",
+              "value": "Thu, 02 Apr 2026 10:40:55 GMT"
+            },
+            {
+              "name": "Expires",
+              "value": "0"
+            },
+            {
+              "name": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "name": "Vary",
+              "value": "Origin"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Method"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Headers"
+            },
+            {
+              "name": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "name": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "name": "X-XSS-Protection",
+              "value": "1; mode=block"
+            }
+          ],
+          "cookies": [],
+          "content": {
+            "size": 0,
+            "mimeType": "x-unknown",
+            "compression": 491
+          },
+          "redirectURL": "",
+          "headersSize": 491,
+          "bodySize": -491,
+          "_transferSize": 0,
+          "_error": null,
+          "_fetchedViaServiceWorker": false
+        },
+        "serverIPAddress": "203.195.251.124",
+        "startedDateTime": "2026-04-02T10:40:57.853Z",
+        "time": 31.943000001978362,
+        "timings": {
+          "blocked": 4.035,
+          "dns": -1,
+          "ssl": -1,
+          "connect": -1,
+          "send": 0.12300000000000022,
+          "wait": 24.73200000161468,
+          "receive": 3.0530000003636815,
+          "_blocked_queueing": -1,
+          "_workerStart": -1,
+          "_workerReady": -1,
+          "_workerFetchStart": -1,
+          "_workerRespondWithSettled": -1
+        }
+      },
+      {
+        "_connectionId": "6505",
+        "_initiator": {
+          "type": "script",
+          "stack": {
+            "callFrames": [
+              {
+                "functionName": "m",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 37852
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8485
+              },
+              {
+                "functionName": "onScheduleTask",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 5658
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8384
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 4499
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 4850
+              },
+              {
+                "functionName": "p",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 16887
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 38142
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 19444
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11749499
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1622107
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621893
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11207946
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2300210
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3259684
+              },
+              {
+                "functionName": "i",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 20179548
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11208577
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11208452
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11208275
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 3094462
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 5703686
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1622107
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621893
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 11207946
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 6564517
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1082942
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 12481137
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2300210
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 10230059
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2300210
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1621765
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 10235309
+              },
+              {
+                "functionName": "t",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 14688
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 10234368
+              },
+              {
+                "functionName": "push.IgXg.e.initDataSingle",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 4179798
+              },
+              {
+                "functionName": "push.6OO0.n.initData",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1497261
+              },
+              {
+                "functionName": "",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 1492009
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8744
+              },
+              {
+                "functionName": "onInvokeTask",
+                "scriptId": "8",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                "lineNumber": 0,
+                "columnNumber": 2606428
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 8665
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 3928
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 9834
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 9725
+              },
+              {
+                "functionName": "",
+                "scriptId": "9",
+                "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                "lineNumber": 0,
+                "columnNumber": 25024
+              }
+            ],
+            "parent": {
+              "description": "setTimeout",
+              "callFrames": [
+                {
+                  "functionName": "u",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 25180
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 8485
+                },
+                {
+                  "functionName": "onScheduleTask",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 5658
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 8384
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 4499
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 4850
+                },
+                {
+                  "functionName": "p",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 16887
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 25316
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 19444
+                },
+                {
+                  "functionName": "push.6OO0.n.ngOnInit",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 1491985
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2683453
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2683496
+                },
+                {
+                  "functionName": "la",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2684819
+                },
+                {
+                  "functionName": "Aa",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2692860
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 16182076
+                },
+                {
+                  "functionName": "updateDirectives",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2689631
+                },
+                {
+                  "functionName": "ta",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2681400
+                },
+                {
+                  "functionName": "da",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2688344
+                },
+                {
+                  "functionName": "ua",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2687742
+                },
+                {
+                  "functionName": "ta",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2681544
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2662922
+                },
+                {
+                  "functionName": "push.6Cds.e.createDynamicComponent",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 1343084
+                },
+                {
+                  "functionName": "push.6Cds.e.ngOnInit",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 1338460
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2683453
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2683496
+                },
+                {
+                  "functionName": "la",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2684819
+                },
+                {
+                  "functionName": "Aa",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2692860
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 9107835
+                },
+                {
+                  "functionName": "updateDirectives",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2689631
+                },
+                {
+                  "functionName": "ta",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2681400
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2662922
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2617063
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2617034
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2615388
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 8060
+                },
+                {
+                  "functionName": "onInvoke",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2606516
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 8000
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 3237
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2607233
+                },
+                {
+                  "functionName": "next",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2615371
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2605040
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 3096632
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 3095777
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 3094791
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 3094462
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 4545442
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2604821
+                },
+                {
+                  "functionName": "bt",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2607689
+                },
+                {
+                  "functionName": "Ot",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2607946
+                },
+                {
+                  "functionName": "onInvokeTask",
+                  "scriptId": "8",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/main.2a5b7e76c55ba276fe18.js",
+                  "lineNumber": 0,
+                  "columnNumber": 2606456
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 8665
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 3928
+                },
+                {
+                  "functionName": "",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 9834
+                },
+                {
+                  "functionName": "y",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 20755
+                },
+                {
+                  "functionName": "b",
+                  "scriptId": "9",
+                  "url": "https://pc-1252766259.file.myqcloud.com/pcres/202603241709/polyfills.00e7822d3d0dc58f2b1b.js",
+                  "lineNumber": 0,
+                  "columnNumber": 20985
+                }
+              ]
+            }
+          }
+        },
+        "_priority": "High",
+        "_resourceType": "xhr",
+        "cache": {},
+        "connection": "443",
+        "request": {
+          "method": "POST",
+          "url": "https://api.leixiaofeng.net/wcmds/execute",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Accept",
+              "value": "application/json, text/plain, */*"
+            },
+            {
+              "name": "Accept-Encoding",
+              "value": "gzip, deflate, br, zstd"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6"
+            },
+            {
+              "name": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "name": "Content-Length",
+              "value": "201"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Host",
+              "value": "api.leixiaofeng.net"
+            },
+            {
+              "name": "Origin",
+              "value": "https://pc.leixiaofeng.net"
+            },
+            {
+              "name": "Referer",
+              "value": "https://pc.leixiaofeng.net/"
+            },
+            {
+              "name": "Sec-Fetch-Dest",
+              "value": "empty"
+            },
+            {
+              "name": "Sec-Fetch-Mode",
+              "value": "cors"
+            },
+            {
+              "name": "Sec-Fetch-Site",
+              "value": "same-site"
+            },
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0"
+            },
+            {
+              "name": "sec-ch-ua",
+              "value": "\"Not:A-Brand\";v=\"99\", \"Microsoft Edge\";v=\"145\", \"Chromium\";v=\"145\""
+            },
+            {
+              "name": "sec-ch-ua-mobile",
+              "value": "?0"
+            },
+            {
+              "name": "sec-ch-ua-platform",
+              "value": "\"Windows\""
+            },
+            {
+              "name": "ticket",
+              "value": "1775113443601234"
+            }
+          ],
+          "queryString": [],
+          "cookies": [],
+          "headersSize": 728,
+          "bodySize": 201,
+          "postData": {
+            "mimeType": "application/json",
+            "text": "[{\"name\":\"getPayers\",\"params\":{\"enrollId\":\"2007048617503764480\",\"orgId\":\"1673585971079151616\"}},{\"name\":\"getPriceList\",\"params\":{\"priceStandardId\":\"1673606671068299264\",\"orgId\":\"1673585971079151616\"}}]"
+          }
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Access-Control-Allow-Credentials",
+              "value": "true"
+            },
+            {
+              "name": "Access-Control-Allow-Origin",
+              "value": "*"
+            },
+            {
+              "name": "Cache-Control",
+              "value": "no-cache, no-store, max-age=0, must-revalidate"
+            },
+            {
+              "name": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "name": "Content-Encoding",
+              "value": "gzip"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "name": "Date",
+              "value": "Thu, 02 Apr 2026 10:40:56 GMT"
+            },
+            {
+              "name": "Expires",
+              "value": "0"
+            },
+            {
+              "name": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "name": "Transfer-Encoding",
+              "value": "chunked"
+            },
+            {
+              "name": "Vary",
+              "value": "Accept-Encoding"
+            },
+            {
+              "name": "Vary",
+              "value": "Origin"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Method"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Headers"
+            },
+            {
+              "name": "Vary",
+              "value": "Origin"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Method"
+            },
+            {
+              "name": "Vary",
+              "value": "Access-Control-Request-Headers"
+            },
+            {
+              "name": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "name": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "name": "X-XSS-Protection",
+              "value": "1; mode=block"
+            }
+          ],
+          "cookies": [],
+          "content": {
+            "size": 1757,
+            "mimeType": "application/json",
+            "compression": 1230,
+            "text": "{\"result\":[{\"response\":{\"payerList\":[{\"payerName\":\"张一君妈妈\",\"enrollFmId\":\"2007048617495375872\",\"isFirstEnrollFm\":true}]},\"name\":\"getPayers\"},{\"response\":{\"priceItemList\":[{\"priceItemName\":\"16次课通用课包\",\"priceItemKeShiNum\":16,\"priceItemSum\":1580.00,\"priceItemIndate\":\"2个月\",\"isIncludeCaiLiao\":true,\"originAmount\":1580.00,\"leaveTimesLimit\":2,\"giveTimes\":0,\"buyLimit\":\"不限\"},{\"priceItemName\":\"24次半年课包\",\"priceItemKeShiNum\":24,\"priceItemSum\":2080.00,\"isIncludeCaiLiao\":true,\"originAmount\":2400.00,\"leaveTimesLimit\":2,\"giveTimes\":0,\"buyLimit\":\"不限\"},{\"priceItemName\":\"48次通用课包\",\"priceItemKeShiNum\":48,\"priceItemSum\":3480.00,\"priceItemIndate\":\"1年\",\"isIncludeCaiLiao\":true,\"originAmount\":3580.00,\"leaveTimesLimit\":2,\"buyLimit\":\"不限\"},{\"priceItemName\":\"Ai大课包\",\"priceItemKeShiNum\":48,\"priceItemSum\":3380.00,\"isIncludeCaiLiao\":true,\"originAmount\":4800.00,\"leaveTimesLimit\":6,\"buyLimit\":\"不限\"},{\"priceItemName\":\"Ai小课包\",\"priceItemKeShiNum\":16,\"priceItemSum\":1180.00,\"isIncludeCaiLiao\":true,\"originAmount\":1600.00,\"leaveTimesLimit\":2,\"buyLimit\":\"不限\"},{\"priceItemName\":\"大课包\",\"priceItemKeShiNum\":48,\"priceItemSum\":4591.00,\"isIncludeCaiLiao\":true,\"originAmount\":4800.00,\"leaveTimesLimit\":-1,\"giveTimes\":30,\"buyLimit\":\"不限\"},{\"priceItemName\":\"书法16次课包\",\"priceItemKeShiNum\":16,\"priceItemSum\":980.00,\"priceItemIndate\":\"6个月\",\"isIncludeCaiLiao\":true,\"originAmount\":1280.00,\"leaveTimesLimit\":2,\"buyLimit\":\"不限\"},{\"priceItemName\":\"书法48次课\",\"priceItemKeShiNum\":48,\"priceItemSum\":2180.00,\"isIncludeCaiLiao\":true,\"originAmount\":2180.00,\"leaveTimesLimit\":6,\"buyLimit\":\"不限\"}],\"priceStandardName\":\"澳尔美通用收费标准\",\"unitPrice\":100.00},\"name\":\"getPriceList\"}],\"code\":200}"
+          },
+          "redirectURL": "",
+          "headersSize": 630,
+          "bodySize": 527,
+          "_transferSize": 1157,
+          "_error": null,
+          "_fetchedViaServiceWorker": false
+        },
+        "serverIPAddress": "203.195.251.124",
+        "startedDateTime": "2026-04-02T10:40:58.369Z",
+        "time": 55.49400000018068,
+        "timings": {
+          "blocked": 8.489000001390231,
+          "dns": -1,
+          "ssl": -1,
+          "connect": -1,
+          "send": 0.5099999999999998,
+          "wait": 41.30299999825657,
+          "receive": 5.192000000533881,
+          "_blocked_queueing": 6.699000001390232,
+          "_workerStart": -1,
+          "_workerReady": -1,
+          "_workerFetchStart": -1,
+          "_workerRespondWithSettled": -1
+        }
+      }
+    ]
+  }
+}
