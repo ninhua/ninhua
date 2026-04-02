@@ -1522,6 +1522,20 @@ def _process_record(ticket: str, rec: dict) -> None:
                 cid = ret.get("chargeId")
                 if cid:
                     _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"), payload)
+            elif final_eid and (not need_add):
+                start_iso = _to_iso_z(rec.get("收入日期"))
+                end_iso = _now_iso_z()
+                logs_range = _fetch_charge_logs_internal(ticket, str(final_eid), start_iso, end_iso)
+                rec_times_int = _to_int_ex(rec.get("课次"))
+                dup_logs = []
+                for lg in logs_range:
+                    t = str(lg.get("type") or "")
+                    if (("续费" in t) or ("缴费" in t)):
+                        ti = _to_int_ex(lg.get("times"))
+                        if (rec_times_int is not None) and (ti == rec_times_int):
+                            dup_logs.append(lg)
+                if dup_logs:
+                    _write_system_change_from_logs(rec, dup_logs, (fee_name or "费用"))
             elif not final_eid:
                 print("[调试] 无法获取 enrollId（费用为空且档案不含ID），暂不查询家长/新增费用")
             return
