@@ -6,8 +6,8 @@ import logging
 
 try:
     import pandas as pd
-except Exception:
-    pd = None
+except Exception as _e:
+    raise RuntimeError("缺少 pandas 运行环境，无法继续执行") from _e
 
 if "Context" not in globals():
     globals()["Context"] = {"argv": None}
@@ -418,11 +418,11 @@ def main():
     # 源端已按月份筛选，直接选取所需列
     out_df = df.loc[:, fields].copy()
 
-    # 新增列：提成比例、提成金额
+    # 新增列：提成比例、成交金额（原“提成金额”更名为“成交金额”用于导出）
     if "提成比例" not in out_df.columns:
         out_df["提成比例"] = ""
-    if "提成金额" not in out_df.columns:
-        out_df["提成金额"] = ""
+    if "成交金额" not in out_df.columns:
+        out_df["成交金额"] = ""
 
     # 将多负责人行按备注中的比例拆分为多行
     def _to_float(v):
@@ -481,7 +481,7 @@ def main():
             r = row.copy()
             r["提成归属"] = nm
             r["提成比例"] = ratio_str
-            r["提成金额"] = commission
+            r["成交金额"] = commission
             r["OwnerCount"] = owner_count
             r["SplitFromMulti"] = False
             split_rows.append(r)
@@ -499,12 +499,12 @@ def main():
                     # 比例显示：(备注比例/5%)*100%（如2%/5%=40%，3%/5%=60%）
                     ratio_str = f"{round(weight*100,2)}%"
                     base_total = amount + deposit_sum
-                    # 提成金额 = 成交总额 * (备注比例/5%)
+                    # 成交金额 = 成交总额 * (备注比例/5%)
                     commission = round(base_total * weight, 2)
                     r = row.copy()
                     r["提成归属"] = nm
                     r["提成比例"] = ratio_str
-                    r["提成金额"] = commission
+                    r["成交金额"] = commission
                     r["OwnerCount"] = owner_count
                     r["SplitFromMulti"] = True
                     split_rows.append(r)
@@ -531,7 +531,7 @@ def main():
             r = row.copy()
             r["提成归属"] = ""
             r["提成比例"] = ""
-            r["提成金额"] = 0.0
+            r["成交金额"] = 0.0
             r["OwnerCount"] = 0
             r["SplitFromMulti"] = False
             split_rows.append(r)
@@ -543,7 +543,7 @@ def main():
             desired.append(col)
             if col == "提成归属":
                 desired.append("提成比例")
-                desired.append("提成金额")
+                desired.append("成交金额")
         present = [c for c in desired if c in out_df.columns]
         others = [c for c in out_df.columns if c not in present]
         out_df = out_df[present + others]
@@ -644,13 +644,7 @@ def main():
         logging.info(f"写入工作表 {sheet_name} 未完成")
 
     # 生成“提成汇总”表：提成老师 | 总成交金额 | 阶梯比例 + 下方明细小行（当有多笔或含特殊备注时）
-    try:
-        if pd is not None:
-            df_rows = out_df if isinstance(out_df, pd.DataFrame) else pd.DataFrame(out_df)
-        else:
-            df_rows = out_df
-    except Exception:
-        df_rows = out_df
+    df_rows = out_df
 
     teacher_totals = {}
     teacher_details = {}
@@ -662,6 +656,17 @@ def main():
             return re.search(r"\d+(?:\.\d+)?\s*[%％]", text or "") is not None
         except Exception:
             return False
+    def _share_amt_from_row(r):
+        try:
+            v = r.get("成交金额")
+            if v is not None and str(v).strip() != "":
+                return _to_float(v)
+        except Exception:
+            pass
+        try:
+            return _to_float(r.get("提成金额"))
+        except Exception:
+            return 0.0
 
     # 特殊费用判定（集中定义，便于后续扩展）
     def _to_int_safe(v):
@@ -700,126 +705,60 @@ def main():
             return round(float(base_share or 0.0) * rate, 2)
         return 0.0
 
-    if pd is not None and isinstance(df_rows, pd.DataFrame):
-        for _, r in df_rows.iterrows():
-            nm = str(r.get("提成归属") or "").strip()
-            if not nm:
-                continue
-            try:
-                share_amt = _to_float(r.get("提成金额"))
-            except Exception:
-                share_amt = 0.0
-            # 判断是否为特殊费用记录（全部特殊均剔除出常规统计）
-            try:
-                _real_amt_chk = _to_float(r.get("实收金额"))
-            except Exception:
-                _real_amt_chk = 0.0
-            try:
-                _keci_raw = r.get("课次")
-                _keci_val = _to_int_safe(_keci_raw)
-            except Exception:
-                _keci_val = None
-            _rule_match = _find_special_rule(_real_amt_chk, _keci_val)
-            _is_special = _rule_match is not None
-            if not _is_special:
-                teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
-            campus_raw = str(r.get("校区") or "").strip()
-            campus = campus_raw.split("、")[0].strip() if campus_raw else ""
-            tct = teacher_campus_totals.setdefault(nm, {})
-            if campus and not _is_special:
-                tct[campus] = tct.get(campus, 0.0) + share_amt
-                campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
-            dets = teacher_details.setdefault(nm, [])
-            # 分类：个人 vs 与其他老师（对 OwnerCount 做更健壮的判断，并支持 SplitFromMulti 标记）
-            category = "个人"
-            try:
-                oc_raw = r.get("OwnerCount")
-                if oc_raw is not None and str(oc_raw).strip() != "":
-                    oc_val = float(oc_raw)
-                    if oc_val > 1:
-                        category = "与其他老师"
-            except Exception:
-                if bool(r.get("SplitFromMulti")):
+    for _, r in df_rows.iterrows():
+        nm = str(r.get("提成归属") or "").strip()
+        if not nm:
+            continue
+        share_amt = _share_amt_from_row(r)
+        try:
+            _real_amt_chk = _to_float(r.get("实收金额"))
+        except Exception:
+            _real_amt_chk = 0.0
+        try:
+            _keci_raw = r.get("课次")
+            _keci_val = _to_int_safe(_keci_raw)
+        except Exception:
+            _keci_val = None
+        _rule_match = _find_special_rule(_real_amt_chk, _keci_val)
+        _is_special = _rule_match is not None
+        if not _is_special:
+            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
+        campus_raw = str(r.get("校区") or "").strip()
+        campus = campus_raw.split("、")[0].strip() if campus_raw else ""
+        tct = teacher_campus_totals.setdefault(nm, {})
+        if campus and not _is_special:
+            tct[campus] = tct.get(campus, 0.0) + share_amt
+            campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
+        dets = teacher_details.setdefault(nm, [])
+        category = "个人"
+        try:
+            oc_raw = r.get("OwnerCount")
+            if oc_raw is not None and str(oc_raw).strip() != "":
+                oc_val = float(oc_raw)
+                if oc_val > 1:
                     category = "与其他老师"
-                elif "、" in str(r.get("提成归属") or ""):
-                    category = "与其他老师"
-            dets.append({
-                "日期": _extract_date_str(r.get("收入日期")) or "",
-                "姓名": str(r.get("姓名") or ""),
-                "科目": str(r.get("科目") or ""),
-                "实收": _to_float(r.get("实收金额")),
-                "比例": str(r.get("提成比例") or ""),
-                "金额": share_amt,
-                "备注": str(r.get("备注") or ""),
-                "定金": _extract_deposit_sum(r.get("备注")),
-                "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
-                "category": category,
-                "校区": campus,
-                "课次": r.get("课次"),
-                "is_special": _is_special,
-                "special_title": (_rule_match or {}).get("title", "") if _is_special else "",
-                "special_rule": _rule_match
-            })
-    else:
-        # 非 pandas 场景，保守处理
-        for r in df_rows:
-            nm = str((r.get("提成归属") if isinstance(r, dict) else "") or "").strip()
-            if not nm:
-                continue
-            try:
-                share_amt = _to_float(r.get("提成金额") if isinstance(r, dict) else 0)
-            except Exception:
-                share_amt = 0.0
-            try:
-                _real_amt_chk = _to_float(r.get("实收金额") if isinstance(r, dict) else 0)
-            except Exception:
-                _real_amt_chk = 0.0
-            try:
-                _keci_raw = r.get("课次") if isinstance(r, dict) else None
-                _keci_val = _to_int_safe(_keci_raw)
-            except Exception:
-                _keci_val = None
-            _rule_match = _find_special_rule(_real_amt_chk, _keci_val)
-            _is_special = _rule_match is not None
-            if not _is_special:
-                teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
-            campus_raw = str((r.get("校区") if isinstance(r, dict) else "") or "").strip()
-            campus = campus_raw.split("、")[0].strip() if campus_raw else ""
-            tct = teacher_campus_totals.setdefault(nm, {})
-            if campus and not _is_special:
-                tct[campus] = tct.get(campus, 0.0) + share_amt
-                campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
-            if isinstance(r, dict):
-                dets = teacher_details.setdefault(nm, [])
-                category = "个人"
-                try:
-                    oc_raw = r.get("OwnerCount")
-                    if oc_raw is not None and str(oc_raw).strip() != "":
-                        oc_val = float(oc_raw)
-                        if oc_val > 1:
-                            category = "与其他老师"
-                except Exception:
-                    if bool(r.get("SplitFromMulti")):
-                        category = "与其他老师"
-                    elif "、" in str(r.get("提成归属") or ""):
-                        category = "与其他老师"
-                dets.append({
-                    "日期": _extract_date_str(r.get("收入日期")) or "",
-                    "姓名": str(r.get("姓名") or ""),
-                    "科目": str(r.get("科目") or ""),
-                    "实收": _to_float(r.get("实收金额")),
-                    "比例": str(r.get("提成比例") or ""),
-                    "金额": share_amt,
-                    "备注": str(r.get("备注") or ""),
-                    "定金": _extract_deposit_sum(r.get("备注")),
-                    "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
-                    "category": category,
-                    "校区": campus,
-                    "课次": r.get("课次"),
-                    "is_special": _is_special,
-                    "special_title": (_rule_match or {}).get("title", "") if _is_special else "",
-                    "special_rule": _rule_match
-                })
+        except Exception:
+            if bool(r.get("SplitFromMulti")):
+                category = "与其他老师"
+            elif "、" in str(r.get("提成归属") or ""):
+                category = "与其他老师"
+        dets.append({
+            "日期": _extract_date_str(r.get("收入日期")) or "",
+            "姓名": str(r.get("姓名") or ""),
+            "科目": str(r.get("科目") or ""),
+            "实收": _to_float(r.get("实收金额")),
+            "比例": str(r.get("提成比例") or ""),
+            "金额": share_amt,
+            "备注": str(r.get("备注") or ""),
+            "定金": _extract_deposit_sum(r.get("备注")),
+            "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
+            "category": category,
+            "校区": campus,
+            "课次": r.get("课次"),
+            "is_special": _is_special,
+            "special_title": (_rule_match or {}).get("title", "") if _is_special else "",
+            "special_rule": _rule_match
+        })
 
     # 生成汇总 DataFrame
     special_sum_by_teacher = {}
@@ -846,11 +785,14 @@ def main():
     for nm in sorted(all_teachers):
         total = teacher_totals.get(nm, 0.0)
         ladder_commission = round(total * (0.05 if total >= 10000 else 0.03), 2)
-        total_commission = round(ladder_commission + float(special_sum_by_teacher.get(nm, 0.0) or 0.0), 2)
+        special_total = round(float(special_sum_by_teacher.get(nm, 0.0) or 0.0), 2)
+        total_commission = round(ladder_commission + special_total, 2)
         summary_rows.append({
             "提成老师": nm,
             "总成交金额": round(total, 2),
             "提成总金额": total_commission,
+            "常规提成总和": ladder_commission,
+            "特殊提成总和": special_total,
         })
         tct = teacher_campus_totals.get(nm, {})
         if tct:
@@ -863,6 +805,8 @@ def main():
                     "提成老师": "",
                     "总成交金额": "",
                     "提成总金额": "",
+                    "常规提成总和": "",
+                    "特殊提成总和": "",
                     "备注": f"【校区】{c} 小计(比例后):{round(tct[c],2)} 提成小计:{comm_sub}"
                 })
         # 追加明细小行（总累计跨个人与与其他老师）
@@ -936,6 +880,8 @@ def main():
                     "提成老师": "",
                     "总成交金额": "",
                     "提成总金额": "",
+                    "常规提成总和": "",
+                    "特殊提成总和": "",
                     "备注": f"{prefix} " + " ".join(desc_parts)
                 })
             special_cum = 0.0
@@ -994,12 +940,16 @@ def main():
                             "提成老师": "",
                             "总成交金额": "",
                             "提成总金额": "",
+                    "常规提成总和": "",
+                    "特殊提成总和": "",
                             "备注": f"【校区】{c} 特殊小计: {round(teacher_special_by_campus_inline[c],2)}"
                         })
                 summary_rows.append({
                     "提成老师": "",
                     "总成交金额": "",
                     "提成总金额": "",
+                "常规提成总和": "",
+                "特殊提成总和": "",
                     "备注": f"【特殊累计】{special_cum}"
                 })
     if campus_totals:
@@ -1013,6 +963,8 @@ def main():
             "提成老师": "",
             "总成交金额": "",
             "提成总金额": "",
+            "常规提成总和": "",
+            "特殊提成总和": "",
             "备注": "【校区汇总】"
         })
         for c in sorted(campus_totals.keys()):
@@ -1021,6 +973,8 @@ def main():
                 "提成老师": "",
                 "总成交金额": "",
                 "提成总金额": "",
+                "常规提成总和": "",
+                "特殊提成总和": "",
                 "备注": f"{c}: 比例后{round(campus_totals[c],2)} 提成{comm}"
             })
         comm_sum = round(sum(campus_commission_totals.values()), 2)
@@ -1028,6 +982,8 @@ def main():
             "提成老师": "",
             "总成交金额": "",
             "提成总金额": "",
+            "常规提成总和": "",
+            "特殊提成总和": "",
             "备注": f"合计: 比例后{round(sum(campus_totals.values()),2)} 提成{comm_sum}"
         })
 
@@ -1060,6 +1016,8 @@ def main():
                 "提成老师": "",
                 "总成交金额": "",
                 "提成总金额": "",
+                "常规提成总和": "",
+                "特殊提成总和": "",
                 "备注": f"特殊总计: {round(grand_special_sum,2)}"
             })
             if grand_special_by_campus:
@@ -1067,6 +1025,8 @@ def main():
                     "提成老师": "",
                     "总成交金额": "",
                     "提成总金额": "",
+                    "常规提成总和": "",
+                    "特殊提成总和": "",
                     "备注": "【特殊校区汇总】"
                 })
                 for c in sorted(grand_special_by_campus.keys()):
@@ -1074,6 +1034,8 @@ def main():
                         "提成老师": "",
                         "总成交金额": "",
                         "提成总金额": "",
+                        "常规提成总和": "",
+                        "特殊提成总和": "",
                         "备注": f"{c}: {round(grand_special_by_campus[c],2)}"
                     })
     except Exception:
@@ -1090,6 +1052,8 @@ def main():
             "提成老师": "",
             "总成交金额": "",
             "提成总金额": "",
+            "常规提成总和": "",
+            "特殊提成总和": "",
             "备注": "【校区总和（常规+特殊）】"
         })
         # 重新计算各校区常规提成合计（按“老师整月阶梯比例”）
@@ -1108,6 +1072,8 @@ def main():
                 "提成老师": "",
                 "总成交金额": "",
                 "提成总金额": "",
+                "常规提成总和": "",
+                "特殊提成总和": "",
                 "备注": f"{c}: 实收{reg} 常规提成{comm} 特殊提成{spc} 提成合计{round(comm+spc,2)}"
             })
         reg_sum = round(sum(campus_totals.values()), 2)
@@ -1117,6 +1083,8 @@ def main():
             "提成老师": "",
             "总成交金额": "",
             "提成总金额": "",
+            "常规提成总和": "",
+            "特殊提成总和": "",
             "备注": f"合计: 实收{reg_sum} 常规提成{comm_sum} 特殊提成{spc_sum} 提成合计{round(comm_sum+spc_sum,2)}"
         })
 
@@ -1124,7 +1092,7 @@ def main():
 
     if summary_rows:
         if pd is not None:
-            cols = ["提成老师", "总成交金额", "提成总金额", "备注"]
+            cols = ["提成老师", "总成交金额", "提成总金额", "常规提成总和", "特殊提成总和", "备注"]
             df_summary = pd.DataFrame(summary_rows, columns=cols)
             data_to_write = df_summary
         else:
