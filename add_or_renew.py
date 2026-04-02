@@ -36,6 +36,8 @@ DEFAULT_PHONE = "13133733354"
 DEFAULT_PASSWORD_HASH = "38344beb9bbaae7f453df89ac86bd7cd05c7beb0"
 DEFAULT_ORG_ID = "1673585971079151616"
 
+FEES_SHEET_NAME = "收入管理"
+
 
 def request_ticket(phone: str, password_hash: str, timeout: int = 15) -> str:
     """登录接口，请求 ticket
@@ -777,7 +779,7 @@ def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charg
     upd = globals().get("update_dbt")
     if upd:
         try:
-            upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name="收入管理")
+            upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name=FEES_SHEET_NAME)
         except Exception as e:
             print(f"[调试] 写回系统变动失败: {e}")
 
@@ -864,7 +866,7 @@ def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str
     upd = globals().get("update_dbt")
     if upd:
         try:
-            upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name="收入管理")
+            upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name=FEES_SHEET_NAME)
         except Exception as e:
             print(f"[调试] 写回系统变动失败: {e}")
 
@@ -1001,7 +1003,7 @@ def _build_follow_charge_payload(rec: dict, enroll_id: str, charge_id: str, paye
             "salePersonName": sale_person_name,
             "salePersonId": sale_person_id,
             "materialCosts": None,
-            "chargeLabel": None,
+            "chargeLabel": rec.get("校区"),
             "medias": [],
             "startDate": None,
             "overflowTimes": 0,
@@ -1102,7 +1104,7 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
         if upd:
             try:
                 _write_system_change_from_logs(rec, dup_logs, (fee_name or "费用"))
-                upd(data={"_rid": rec.get("_rid"), "是否录入系统": 1}, sheet_name="收入管理")
+                upd(data={"_rid": rec.get("_rid"), "是否录入系统": 1}, sheet_name=FEES_SHEET_NAME)
             except Exception as e:
                 print(f"[调试] 更新是否录入系统失败: {e}")
         return
@@ -1226,7 +1228,7 @@ def _build_new_charge_payload(rec: dict, enroll_id: str, payer: dict, course_id:
             "salePersonName": sale_person_name,
             "salePersonId": sale_person_id,
             "materialCosts": None,
-            "chargeLabel": None,
+            "chargeLabel": rec.get("校区"),
             "medias": [],
             "startDate": None,
             "newRemark": new_remark,
@@ -1367,7 +1369,7 @@ def main() -> None:
                         {"field": "新/老生", "op": "Intersected", "values": ["新生","老生"]},
                     ],
                 }
-            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name="收入管理", condition=condition)
+            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期"], sheet_name=FEES_SHEET_NAME, condition=condition)
             records = []
             for _rid, row in df.iterrows():
                 records.append({
