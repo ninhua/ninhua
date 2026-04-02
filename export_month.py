@@ -104,6 +104,7 @@ CAMPUS_MAP = {
 
 SPECIAL_RULES = [
     {"title": "100元4次特殊提成", "amount_eq": 100.0, "times_eq": 4, "type": "fixed", "value": 20.0},
+    {"title": "寒假收心班100/3次", "amount_eq": 100.0, "times_eq": 3, "type": "fixed", "value": 20.0},
     {"title": "29.9元1次课不计提成", "amount_eq": 29.9, "times_eq": 1, "type": "fixed", "value": 0.0},
 ]
 
@@ -511,7 +512,22 @@ def main():
                 # 未找到任何比例，保持原行
                 split_rows.append(row)
         else:
-            # 无负责人或提成归属不可用，仍保留实收明细，但不计入提成
+            # 无负责人或提成归属不可用，记录日志并保留实收明细，但不计入提成
+            try:
+                ds = _extract_date_str(row.get("收入日期")) or ""
+                nm0 = str(row.get("姓名") or "")
+                subj0 = str(row.get("科目") or "")
+                campus0 = str(row.get("校区") or "")
+                amt0 = amount
+                times0 = row.get("课次")
+                reasons = []
+                if not owners_str:
+                    reasons.append("提成归属字段为空")
+                if not detected_in_remark:
+                    reasons.append("备注未匹配出老师占比")
+                logging.warning(f"提成归属不可用: 日期={ds} 姓名={nm0} 科目={subj0} 校区={campus0} 实收={amt0} 课次={times0} 原归属='{owners_str}' 原备注='{remark}' 原因={'、'.join(reasons) if reasons else '未知'}")
+            except Exception:
+                pass
             r = row.copy()
             r["提成归属"] = ""
             r["提成比例"] = ""
@@ -819,8 +835,16 @@ def main():
     except Exception:
         special_sum_by_teacher = {}
     summary_rows = []
-    for nm in sorted(teacher_totals.keys()):
-        total = teacher_totals[nm]
+    special_teachers = set()
+    try:
+        for _nm, _dets in teacher_details.items():
+            if any(bool(d.get("is_special")) for d in _dets):
+                special_teachers.add(_nm)
+    except Exception:
+        special_teachers = set()
+    all_teachers = set(teacher_totals.keys()) | special_teachers
+    for nm in sorted(all_teachers):
+        total = teacher_totals.get(nm, 0.0)
         ladder_commission = round(total * (0.05 if total >= 10000 else 0.03), 2)
         total_commission = round(ladder_commission + float(special_sum_by_teacher.get(nm, 0.0) or 0.0), 2)
         summary_rows.append({
