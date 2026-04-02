@@ -802,33 +802,36 @@ def main() -> None:
                                     memo = (nearest_dict.get("memo") or "").strip().replace("\n", " ")
                                     lines = []
                                     lines.append(f"- {title}")
-                                    if not _is_blank(name):
-                                        lines.append(f"  - 学员: {name}")
-                                    if not _is_blank(sheet_charge_name):
-                                        lines.append(f"  - 表格费用名称: {sheet_charge_name}")
-                                    campus_txt = _normalize_campus(rec.get("校区"))
-                                    if campus_txt:
-                                        lines.append(f"  - 表格校区: {campus_txt}")
+                                    sys_origin = item.get("originAmount")
+                                    sys_derate = item.get("derateAmount")
+                                    sys_after = item.get("afterDiscountAmount")
+                                    sys_real = item.get("realChargeAmount")
                                     amt_parts = []
-                                    if not _is_blank(rec.get("课程费用")):
-                                        amt_parts.append(f"原价:{rec.get('课程费用')}")
-                                    if not _is_blank(rec.get("实收金额")):
-                                        amt_parts.append(f"实收:{rec.get('实收金额')}")
+                                    if not _is_blank(sys_origin):
+                                        amt_parts.append(f"原价:{sys_origin}")
+                                    if not _is_blank(sys_derate):
+                                        amt_parts.append(f"减免:{sys_derate}")
+                                    if not _is_blank(sys_after):
+                                        amt_parts.append(f"折后:{sys_after}")
+                                    if not _is_blank(sys_real):
+                                        amt_parts.append(f"实收:{sys_real}")
                                     if amt_parts:
                                         lines.append("  - 金额: " + "，".join(amt_parts))
+                                    sys_total = item.get("totalTimes")
+                                    sys_give = item.get("giveTimes")
+                                    sys_remain = item.get("remainNum")
+                                    sys_finished = item.get("finishedTimes")
                                     ks_parts = []
-                                    if not _is_blank(rec.get("原课时")):
-                                        ks_parts.append(f"原:{rec.get('原课时')}")
-                                    if not _is_blank(rec.get("课次")):
-                                        ks_parts.append(f"总:{rec.get('课次')}")
+                                    if not _is_blank(sys_total):
+                                        ks_parts.append(f"总:{sys_total}")
+                                    if not _is_blank(sys_give):
+                                        ks_parts.append(f"赠送:{sys_give}")
+                                    if not _is_blank(sys_remain):
+                                        ks_parts.append(f"剩余:{sys_remain}")
+                                    if not _is_blank(sys_finished):
+                                        ks_parts.append(f"已用:{sys_finished}")
                                     if ks_parts:
                                         lines.append("  - 课时: " + "，".join(ks_parts))
-                                    if not _is_blank(rec.get("支付方式")):
-                                        lines.append(f"  - 支付方式: {rec.get('支付方式')}")
-                                    if not _is_blank(rec.get("有效期至")):
-                                        lines.append(f"  - 有效期至: {rec.get('有效期至')}")
-                                    if not _is_blank(rec.get("备注")):
-                                        lines.append(f"  - 备注: {str(rec.get('备注'))[:300]}")
                                     segs = []
                                     if not _is_blank(d):
                                         segs.append(f"[{d}]")

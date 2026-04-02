@@ -901,73 +901,59 @@ def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charg
     # 尝试从费用基础信息中抓取关键信息
     basic = info if isinstance(info, dict) else {}
     b_charge = (basic.get("chargeInfo") or {}) if isinstance(basic.get("chargeInfo"), dict) else {}
-    # 优先使用提交数据中的标签与金额等字段，其次再用系统查询结果
+    # 优先使用系统查询到的字段，其次再用提交数据，最后表格数据
     p = (submit_payload or {}).get("params") if isinstance(submit_payload, dict) else None
-    label_obj = None
-    if isinstance(p, dict) and isinstance(p.get("chargeLabel"), dict):
+    label_obj = b_charge.get("chargeLabel") if isinstance(b_charge.get("chargeLabel"), dict) else None
+    if not label_obj and isinstance(p, dict) and isinstance(p.get("chargeLabel"), dict):
         label_obj = p.get("chargeLabel")
-    elif isinstance(b_charge.get("chargeLabel"), dict):
-        label_obj = b_charge.get("chargeLabel")
     label_txt = None
     if label_obj:
         lab = label_obj.get("label") or label_obj.get("name")
         lid = label_obj.get("id")
         label_txt = f"{lab}({lid})" if lab or lid else None
     lines = []
-    lines.append(f"- 费用: {charge_name or charge_id}")
-    if table_name:
-        lines.append(f"  - 学员: {table_name}")
-    if table_fee:
-        lines.append(f"  - 表格费用名称: {table_fee}")
-    if table_campus:
-        lines.append(f"  - 表格校区: {_normalize_campus(table_campus) or table_campus}")
+    prefer_title = b_charge.get("chargeName") or charge_name or charge_id
+    lines.append(f"- 费用: {prefer_title}")
     # 基础信息金额与课时
     amt_fields = []
     for k in ("originAmount", "derateAmount", "afterDiscountAmount", "realChargeAmount"):
-        v = (p.get(k) if isinstance(p, dict) and p.get(k) is not None else b_charge.get(k))
+        v = b_charge.get(k) if b_charge.get(k) is not None else (p.get(k) if isinstance(p, dict) else None)
         if v is not None and not _is_blank(v):
             cname = {"originAmount":"原价","derateAmount":"减免","afterDiscountAmount":"折后","realChargeAmount":"实收"}[k]
             amt_fields.append(f"{cname}:{v}")
     times_fields = []
     for k in ("buyTimes","giveTimes","totalTimes"):
-        v = (p.get(k) if isinstance(p, dict) and p.get(k) is not None else b_charge.get(k))
+        v = b_charge.get(k) if b_charge.get(k) is not None else (p.get(k) if isinstance(p, dict) else None)
         if v is not None and not _is_blank(v):
             cname = {"buyTimes":"购买","giveTimes":"赠送","totalTimes":"总课时"}[k]
             times_fields.append(f"{cname}:{v}")
     if amt_fields:
         lines.append("  - 金额: " + "，".join(amt_fields))
-    if times_fields or (table_times is not None or table_orig_times is not None):
-        extra = []
-        if table_orig_times is not None:
-            extra.append(f"表原课时:{table_orig_times}")
-        if table_times is not None:
-            extra.append(f"表总课时:{table_times}")
-        tail = ("；" + "，".join(extra)) if extra else ""
-        lines.append("  - 课时: " + ("，".join(times_fields) if times_fields else "") + tail)
+    if times_fields:
+        lines.append("  - 课时: " + "，".join(times_fields))
     # 支付与有效期等
-    pay_way = (p.get("payWay") if isinstance(p, dict) and p.get("payWay") not in (None,"") else b_charge.get("payWay"))
-    pay_date = _ms_to_str(p.get("payDate") if isinstance(p, dict) and p.get("payDate") is not None else b_charge.get("payDate"))
-    end_date = _ms_to_str(p.get("endTime") if isinstance(p, dict) and p.get("endTime") is not None else b_charge.get("endTime"))
-    payer = (p.get("payerName") if isinstance(p, dict) and p.get("payerName") else b_charge.get("payerName"))
-    sale = (p.get("salePersonName") if isinstance(p, dict) and p.get("salePersonName") else (b_charge.get("salePersonName") or b_charge.get("salePerson")))
-    if pay_way or table_payway:
-        lines.append(f"  - 支付方式: {pay_way or table_payway}")
+    pay_way = b_charge.get("payWay") or (p.get("payWay") if isinstance(p, dict) else None)
+    pay_date = _ms_to_str(b_charge.get("payDate") if b_charge.get("payDate") is not None else (p.get("payDate") if isinstance(p, dict) else None))
+    end_date = _ms_to_str(b_charge.get("endTime") if b_charge.get("endTime") is not None else (p.get("endTime") if isinstance(p, dict) else None))
+    payer = b_charge.get("payerName") or (p.get("payerName") if isinstance(p, dict) else None)
+    sale = (b_charge.get("salePersonName") or b_charge.get("salePerson")) or (p.get("salePersonName") if isinstance(p, dict) else None)
+    if pay_way:
+        lines.append(f"  - 支付方式: {pay_way}")
     if payer:
         lines.append(f"  - 缴费人: {payer}")
     if sale:
         lines.append(f"  - 销售人: {sale}")
-    if end_date or table_end:
-        lines.append(f"  - 有效期至: {end_date or table_end}")
+    if end_date:
+        lines.append(f"  - 有效期至: {end_date}")
     if pay_date:
         lines.append(f"  - 支付日期: {pay_date}")
     if label_txt:
         lines.append(f"  - 费用标签: {label_txt}")
-    if not label_txt and table_campus:
-        lines.append(f"  - 费用标签(表格): {_normalize_campus(table_campus) or table_campus}")
+    # 仅显示系统/提交的标签，不显示表格标签
     # 备注
-    b_remark = (p.get("remark") if isinstance(p, dict) and p.get("remark") else b_charge.get("remark"))
-    if table_remark or b_remark:
-        lines.append(f"  - 备注: {(str(b_remark).strip() if b_remark else str(table_remark).strip())[:300]}")
+    b_remark = b_charge.get("remark") or (p.get("remark") if isinstance(p, dict) else None)
+    if b_remark:
+        lines.append(f"  - 备注: {str(b_remark).strip()[:300]}")
     # 最新日志
     lines.append(_fmt_latest(latest))
     entry = "\n".join(lines)
@@ -1036,41 +1022,7 @@ def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str
         latest = filtered[0]
     elif logs:
         latest = logs[0]
-    lines = [f"- {charge_name_or_id}"]
-    # 将表格字段也写入概览
-    table_name = rec.get("姓名")
-    table_fee = rec.get("费用名称")
-    table_times = rec.get("课次")
-    table_orig_times = rec.get("原课时")
-    table_real = rec.get("实收金额")
-    table_payway = rec.get("支付方式")
-    table_end = rec.get("有效期至")
-    table_remark = rec.get("备注")
-    table_campus = rec.get("校区")
-    if table_name:
-        lines.append(f"  - 学员: {table_name}")
-    if table_fee:
-        lines.append(f"  - 表格费用名称: {table_fee}")
-    if table_campus:
-        lines.append(f"  - 表格校区: {_normalize_campus(table_campus) or table_campus}")
-    amt_parts = []
-    if table_real is not None and not _is_blank(table_real):
-        amt_parts.append(f"实收:{table_real}")
-    if amt_parts:
-        lines.append("  - 金额: " + "，".join(amt_parts))
-    ks_parts = []
-    if table_orig_times is not None:
-        ks_parts.append(f"原:{table_orig_times}")
-    if table_times is not None:
-        ks_parts.append(f"总:{table_times}")
-    if ks_parts:
-        lines.append("  - 课时: " + "，".join(ks_parts))
-    if table_payway:
-        lines.append(f"  - 支付方式: {table_payway}")
-    if table_end:
-        lines.append(f"  - 有效期至: {table_end}")
-    if table_remark:
-        lines.append(f"  - 备注: {str(table_remark)[:300]}")
+    lines = [f"- 费用: {charge_name_or_id}"]
     # 最近日志
     if latest is None:
         lines.append("  - 最近: 无日志")
