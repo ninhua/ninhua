@@ -552,6 +552,33 @@ def main():
     except Exception:
         pass
 
+    # 特殊记录导出表的成交金额置 0（仅影响导出表，不影响后续按规则计算的特殊提成）
+    try:
+        def _is_special_row_for_export(_r):
+            try:
+                amt = _to_float(_r.get("实收金额"))
+            except Exception:
+                amt = 0.0
+            tv = _r.get("课次")
+            t_int = None
+            try:
+                s = str(tv).strip()
+                if s != "":
+                    t_int = int(float(s))
+            except Exception:
+                t_int = None
+            for _rule in SPECIAL_RULES:
+                ae = _rule.get("amount_eq")
+                te = _rule.get("times_eq")
+                ok_amt = True if ae is None else (abs(float(ae) - float(amt)) < 1e-6)
+                ok_t = True if te is None else (t_int == te)
+                if ok_amt and ok_t:
+                    return True
+            return False
+        out_df.loc[out_df.apply(_is_special_row_for_export, axis=1), "成交金额"] = 0.0
+    except Exception:
+        pass
+
     def _write_with_retry(sheet_name, data):
         try:
             exists = False
@@ -742,13 +769,33 @@ def main():
                 category = "与其他老师"
             elif "、" in str(r.get("提成归属") or ""):
                 category = "与其他老师"
+        # 详情金额：常规取成交金额；特殊则以“实收+定金”乘“提成比例”作为基数，供特殊百分比规则计算
+        _detail_amt = share_amt
+        if _is_special:
+            try:
+                base_total = _to_float(r.get("实收金额")) + _extract_deposit_sum(r.get("备注"))
+            except Exception:
+                base_total = _to_float(r.get("实收金额"))
+            ratio_txt = str(r.get("提成比例") or "").strip()
+            w = 1.0
+            try:
+                m = re.search(r"(\d+(?:\.\d+)?)", ratio_txt)
+                if m:
+                    v = float(m.group(1))
+                    w = v/100.0
+            except Exception:
+                w = 1.0
+            try:
+                _detail_amt = round(base_total * w, 2)
+            except Exception:
+                _detail_amt = base_total * w
         dets.append({
             "日期": _extract_date_str(r.get("收入日期")) or "",
             "姓名": str(r.get("姓名") or ""),
             "科目": str(r.get("科目") or ""),
             "实收": _to_float(r.get("实收金额")),
             "比例": str(r.get("提成比例") or ""),
-            "金额": share_amt,
+            "金额": _detail_amt,
             "备注": str(r.get("备注") or ""),
             "定金": _extract_deposit_sum(r.get("备注")),
             "has_ratio": _has_ratio_note(str(r.get("备注") or "")),
