@@ -125,6 +125,26 @@ def format_sheet():
             return ""
         return txt
 
+    def _is_number_cell(cell):
+        try:
+            v = cell.Value2
+        except Exception:
+            v = None
+        if v is None:
+            try:
+                v = cell.Value
+            except Exception:
+                v = None
+        try:
+            if isinstance(v, (int, float)):
+                return True
+            s = str(v).strip()
+            if not s:
+                return False
+            return bool(re.fullmatch(r"-?\d+(\.\d+)?", s))
+        except Exception:
+            return False
+
     def format_chars_cell(cell, row_no, start_idx, length, desc, color=None, bold=None, italic=None):
         try:
             chars = cell.Characters(start_idx, length)
@@ -235,20 +255,47 @@ def format_sheet():
             cell_B = sheet.Range(f"B{row}")
             cell_C = sheet.Range(f"C{row}")
             
+            val_A = _get_cell_text(cell_A)
             val_B = _get_cell_text(cell_B)
-            val_C = str(cell_C.Value or "")
+            try:
+                _cv = cell_C.Value2
+            except Exception:
+                _cv = None
+            if _cv is None:
+                try:
+                    _cv = cell_C.Value
+                except Exception:
+                    _cv = None
+            val_C = "" if _cv is None else str(_cv)
             
             if not val_B.strip() and not val_C.strip():
                 continue
                 
             processed_count += 1
 
-            # (1) 老师总计行（C列提成总金额有值）
-            if val_C.strip():
+            # (1) 老师总计行：A 有姓名，B/C 为数值，且 B 不以【或“合计:”开头
+            is_teacher_summary = False
+            try:
+                if val_A.strip() and _is_number_cell(cell_B) and _is_number_cell(cell_C):
+                    if not (val_B.startswith("【") or val_B.startswith("合计")):
+                        is_teacher_summary = True
+            except Exception:
+                is_teacher_summary = False
+            if is_teacher_summary:
                 row_range = sheet.Range(f"A{row}:E{row}")
+                try:
+                    row_range.Interior.Color = RGB(255, 242, 204)
+                except Exception:
+                    pass
                 
                 row_range.Borders.Item(xlEdgeTop).LineStyle = xlContinuous
                 row_range.Borders.Item(xlEdgeTop).Weight = xlThin
+            else:
+                # 非老师首行，清除可能的底色（设为白色）
+                try:
+                    sheet.Range(f"A{row}:E{row}").Interior.Color = RGB(255, 255, 255)
+                except Exception:
+                    pass
             
             # (2) 全局汇总行 / 校区小计行
             if (val_B.startswith("【校区汇总】") or 
