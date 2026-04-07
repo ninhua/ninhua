@@ -2,18 +2,7 @@ import re
 from datetime import datetime
 
 # ==========================================
-# WPS AirScript 常量定义
-# 参考: https://airsheet.wps.cn/pydocs/et_api/excel/workbook/Borders/Borders%20%E5%AF%B9%E8%B1%A1.html
-# ==========================================
-xlEdgeTop = 8          # 顶部边框
-xlEdgeBottom = 9       # 底部边框
-xlEdgeLeft = 7         # 左侧边框
-xlEdgeRight = 10       # 右侧边框
-xlInsideHorizontal = 12 # 内部水平边框
-xlInsideVertical = 11  # 内部垂直边框
 
-xlContinuous = 1       # 实线
-xlThin = 2             # 细线
 
 # 指定要格式化的表名，为空则尝试获取活动工作表，若无活动工作表则默认 "提成汇总YYYY-MM"
 TARGET_SHEET_NAME = "" 
@@ -66,6 +55,14 @@ def format_sheet():
         _write_log(_dt.now().strftime("%H:%M:%S"), 0, sheet.Name, "开始", "", "", "", "ok", "")
     except Exception:
         pass
+    # 片段统计：记录各类片段的 segments/ok/err
+    stats = {}
+    def _stat(desc, kind):
+        d = stats.get(desc)
+        if not d:
+            d = {"segments": 0, "ok": 0, "err": 0}
+            stats[desc] = d
+        d[kind] = d.get(kind, 0) + 1
     # 先获取 UsedRange / max_row，避免后续引用未赋值
     try:
         used_range = sheet.UsedRange
@@ -208,6 +205,7 @@ def format_sheet():
     _do_find_and_format("定金:", "定金", color=RGB(0, 176, 80), bold=True)
     _do_find_and_format("特殊提成:", "特殊提成", color=RGB(112, 48, 160), bold=True)
     _do_find_and_format("备注:", "备注", color=RGB(153, 102, 51), italic=True)
+    # 仅保留错误日志，不输出片段摘要
 
     # ==========================================
     # 1. 设置标题行 (第1行) 格式
@@ -220,14 +218,16 @@ def format_sheet():
         borders = header_range.Borders
         borders.Item(xlEdgeBottom).LineStyle = xlContinuous
         borders.Item(xlEdgeBottom).Weight = xlThin
-        print("标题行格式化成功")
     except Exception as e:
-        print(f"标题行格式化异常: {e}")
+        try:
+            _write_log(_dt.now().strftime("%H:%M:%S"), 0, "A1:E1", "标题行格式化异常", "", "", "", "error", str(e))
+        except Exception:
+            pass
 
     # ==========================================
     # 2. 遍历数据行，进行格式化
     # ==========================================
-    print("开始遍历数据行...")
+    # 减少日志噪音，不输出逐行日志
     processed_count = 0
     for row in range(2, max_row + 1):
         try:
@@ -246,7 +246,7 @@ def format_sheet():
             # (1) 老师总计行（C列提成总金额有值）
             if val_C.strip():
                 row_range = sheet.Range(f"A{row}:E{row}")
-                row_range.Font.Bold = True
+                
                 row_range.Borders.Item(xlEdgeTop).LineStyle = xlContinuous
                 row_range.Borders.Item(xlEdgeTop).Weight = xlThin
             
@@ -258,23 +258,21 @@ def format_sheet():
                 val_B.startswith("特殊总计:")):
                 
                 row_range = sheet.Range(f"B{row}:E{row}")
-                row_range.Font.Bold = True
                 row_range.Borders.Item(xlEdgeTop).LineStyle = xlContinuous
                 row_range.Borders.Item(xlEdgeTop).Weight = xlThin
                 
             # (3) 对 B 列（总成交金额/明细信息）的内容进行分段高亮 (Characters 对象)
             if val_B:
-                if val_B.startswith("【特殊") or val_B.startswith("【校区】"):
-                    cell_B.Font.Bold = True
+                # 不对【特殊】或【校区】小计行整体加粗，避免过度强调
+                pass
 
         except Exception as e:
-            print(f"处理第 {row} 行时发生异常: {e}，内容: {val_B}")
             try:
                 _write_log(_dt.now().strftime("%H:%M:%S"), row, f"B{row}", "行处理异常", "", "", val_B, "error", str(e))
             except Exception:
                 pass
             
+    # 完成时输出日志
     print(f"提成明细格式化完成！共处理有效行数: {processed_count}，结构已变得清晰明了。")
-
 if __name__ == "__main__":
     format_sheet()
