@@ -1143,7 +1143,7 @@ def main():
 
     if summary_rows:
         if pd is not None:
-            cols = ["提成老师", "总成交金额", "提成总金额", "常规提成总和", "特殊提成总和", "备注"]
+            cols = ["提成老师", "总成交金额", "提成总金额", "常规提成总和", "特殊提成总和"]
             df_summary = pd.DataFrame(summary_rows, columns=cols)
             data_to_write = df_summary
         else:
