@@ -777,13 +777,13 @@ def main():
         _rule_match = _find_special_rule(_real_amt_chk, _keci_val)
         _is_special = _rule_match is not None
         if not _is_special:
-            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt_for_summary
+            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
         campus_raw = str(r.get("校区") or "").strip()
         campus = campus_raw.split("、")[0].strip() if campus_raw else ""
         tct = teacher_campus_totals.setdefault(nm, {})
         if campus and not _is_special:
-            tct[campus] = tct.get(campus, 0.0) + share_amt_for_summary
-            campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt_for_summary
+            tct[campus] = tct.get(campus, 0.0) + share_amt
+            campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
         dets = teacher_details.setdefault(nm, [])
         category = "个人"
         try:
@@ -799,6 +799,9 @@ def main():
                 category = "与其他老师"
         # 详情金额：常规取成交金额；特殊则以“实收+定金”乘“提成比例”作为基数，供特殊百分比规则计算
         _detail_amt = share_amt
+        # 如果备注中有"提成按XXX算"的调整，则用调整值作为提成计算基数
+        if commission_override is not None:
+            _detail_amt = share_amt_for_summary
         if _is_special:
             try:
                 base_total = _to_float(r.get("实收金额")) + _extract_deposit_sum(r.get("备注"))
@@ -817,9 +820,6 @@ def main():
                 _detail_amt = round(base_total * w, 2)
             except Exception:
                 _detail_amt = base_total * w
-        elif commission_override is not None:
-            # 如果有备注调整，用调整后的金额替代
-            _detail_amt = share_amt_for_summary
         dets.append({
             "日期": _extract_date_str(r.get("收入日期")) or "",
             "姓名": str(r.get("姓名") or ""),
@@ -952,10 +952,9 @@ def main():
                         desc_parts.append(f"定金:{round(dep,2)}")
                     except Exception:
                         desc_parts.append(f"定金:{dep}")
-                if (d.get("has_ratio") and d.get("备注")):
-                    desc_parts.append(f"备注:{d['备注']}")
+                # 备注：仅当有"提成按XXX算"的调整时才显示，和定金、百分比分配逻辑一样
                 if d.get("override_note"):
-                    desc_parts.append(f"【{d['override_note']}】")
+                    desc_parts.append(f"备注:{d['备注']}")
                 desc_parts.append(f"累计:{d.get('cum')}")
                 summary_rows.append({
                     "提成老师": nm,
