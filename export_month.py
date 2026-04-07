@@ -355,6 +355,21 @@ def _find_ratio_in_remark(remark: str, name: str):
     return None
 
 
+def _extract_commission_base_from_remark(remark: str):
+    """从备注中提取"提成按XXX算"中的金额值"""
+    if not remark:
+        return None
+    try:
+        s = str(remark).strip()
+        # 匹配"提成按" 后面跟数字和小数点，然后是"算"
+        m = re.search(r'提成按\s*([0-9]+(?:\.[0-9]+)?)\s*算', s)
+        if m:
+            return float(m.group(1))
+    except Exception:
+        pass
+    return None
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ctx = _get_ctx()
@@ -737,6 +752,19 @@ def main():
         if not nm:
             continue
         share_amt = _share_amt_from_row(r)
+        
+        # ===== 新增：检查备注中是否有"提成按XXX算"的标记 =====
+        remark_str = str(r.get("备注") or "").strip()
+        commission_override = _extract_commission_base_from_remark(remark_str)
+        override_note = ""
+        if commission_override is not None:
+            # 用提取的值替代share_amt用于汇总计算
+            override_note = f"已按备注调整为{commission_override}元"
+            share_amt_for_summary = commission_override
+        else:
+            share_amt_for_summary = share_amt
+        # ===== 新增：检查备注中是否有"提成按XXX算"的标记 END =====
+        
         try:
             _real_amt_chk = _to_float(r.get("实收金额"))
         except Exception:
@@ -749,13 +777,13 @@ def main():
         _rule_match = _find_special_rule(_real_amt_chk, _keci_val)
         _is_special = _rule_match is not None
         if not _is_special:
-            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt
+            teacher_totals[nm] = teacher_totals.get(nm, 0.0) + share_amt_for_summary
         campus_raw = str(r.get("校区") or "").strip()
         campus = campus_raw.split("、")[0].strip() if campus_raw else ""
         tct = teacher_campus_totals.setdefault(nm, {})
         if campus and not _is_special:
-            tct[campus] = tct.get(campus, 0.0) + share_amt
-            campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt
+            tct[campus] = tct.get(campus, 0.0) + share_amt_for_summary
+            campus_totals[campus] = campus_totals.get(campus, 0.0) + share_amt_for_summary
         dets = teacher_details.setdefault(nm, [])
         category = "个人"
         try:
@@ -789,6 +817,9 @@ def main():
                 _detail_amt = round(base_total * w, 2)
             except Exception:
                 _detail_amt = base_total * w
+        elif commission_override is not None:
+            # 如果有备注调整，用调整后的金额替代
+            _detail_amt = share_amt_for_summary
         dets.append({
             "日期": _extract_date_str(r.get("收入日期")) or "",
             "姓名": str(r.get("姓名") or ""),
@@ -804,7 +835,8 @@ def main():
             "课次": r.get("课次"),
             "is_special": _is_special,
             "special_title": (_rule_match or {}).get("title", "") if _is_special else "",
-            "special_rule": _rule_match
+            "special_rule": _rule_match,
+            "override_note": override_note
         })
 
     # 生成汇总 DataFrame
@@ -922,6 +954,8 @@ def main():
                         desc_parts.append(f"定金:{dep}")
                 if (d.get("has_ratio") and d.get("备注")):
                     desc_parts.append(f"备注:{d['备注']}")
+                if d.get("override_note"):
+                    desc_parts.append(f"【{d['override_note']}】")
                 desc_parts.append(f"累计:{d.get('cum')}")
                 summary_rows.append({
                     "提成老师": nm,
