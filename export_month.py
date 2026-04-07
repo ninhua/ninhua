@@ -849,12 +849,12 @@ def main():
                 rate = 0.05 if total >= 10000 else 0.03
                 comm_sub = round(tct[c] * rate, 2)
                 summary_rows.append({
-                    "提成老师": "",
-                    "总成交金额": "",
+                    "提成老师": nm,
+                    "总成交金额": f"【校区】{c} 小计(比例后):{round(tct[c],2)} 提成小计:{comm_sub}",
                     "提成总金额": "",
                     "常规提成总和": "",
                     "特殊提成总和": "",
-                    "备注": f"【校区】{c} 小计(比例后):{round(tct[c],2)} 提成小计:{comm_sub}"
+                    "备注": ""
                 })
         # 追加明细小行（总累计跨个人与与其他老师）
         dets = teacher_details.get(nm, [])
@@ -924,12 +924,12 @@ def main():
                     desc_parts.append(f"备注:{d['备注']}")
                 desc_parts.append(f"累计:{d.get('cum')}")
                 summary_rows.append({
-                    "提成老师": "",
-                    "总成交金额": "",
+                    "提成老师": nm,
+                    "总成交金额": f"{prefix} " + " ".join(desc_parts),
                     "提成总金额": "",
                     "常规提成总和": "",
                     "特殊提成总和": "",
-                    "备注": f"{prefix} " + " ".join(desc_parts)
+                    "备注": ""
                 })
             special_cum = 0.0
             rule_items = {}
@@ -949,10 +949,12 @@ def main():
             for title in sorted(rule_items.keys()):
                 items = sorted(rule_items[title], key=lambda x: x["ds"])
                 summary_rows.append({
-                    "提成老师": "",
-                    "总成交金额": "",
+                    "提成老师": nm,
+                    "总成交金额": f"【特殊】{title}",
                     "提成总金额": "",
-                    "备注": f"【特殊】{title}"
+                    "常规提成总和": "",
+                    "特殊提成总和": "",
+                    "备注": ""
                 })
                 for it in items:
                     d = it["d"]
@@ -975,29 +977,31 @@ def main():
                     parts.append(f"特殊提成:{share}")
                     parts.append(f"累计:{special_cum}")
                     summary_rows.append({
-                        "提成老师": "",
-                        "总成交金额": "",
+                        "提成老师": nm,
+                        "总成交金额": " ".join(parts),
                         "提成总金额": "",
-                        "备注": " ".join(parts)
+                        "常规提成总和": "",
+                        "特殊提成总和": "",
+                        "备注": ""
                     })
             if rule_items:
                 if teacher_special_by_campus_inline:
                     for c in sorted(teacher_special_by_campus_inline.keys()):
                         summary_rows.append({
-                            "提成老师": "",
-                            "总成交金额": "",
+                            "提成老师": nm,
+                            "总成交金额": f"【校区】{c} 特殊小计: {round(teacher_special_by_campus_inline[c],2)}",
                             "提成总金额": "",
-                    "常规提成总和": "",
-                    "特殊提成总和": "",
-                            "备注": f"【校区】{c} 特殊小计: {round(teacher_special_by_campus_inline[c],2)}"
+                            "常规提成总和": "",
+                            "特殊提成总和": "",
+                            "备注": ""
                         })
                 summary_rows.append({
-                    "提成老师": "",
-                    "总成交金额": "",
+                    "提成老师": nm,
+                    "总成交金额": f"【特殊累计】{special_cum}",
                     "提成总金额": "",
-                "常规提成总和": "",
-                "特殊提成总和": "",
-                    "备注": f"【特殊累计】{special_cum}"
+                    "常规提成总和": "",
+                    "特殊提成总和": "",
+                    "备注": ""
                 })
     if campus_totals:
         campus_commission_totals = {}
@@ -1008,30 +1012,30 @@ def main():
                 campus_commission_totals[c] = campus_commission_totals.get(c, 0.0) + a * rate
         summary_rows.append({
             "提成老师": "",
-            "总成交金额": "",
+            "总成交金额": "【校区汇总】",
             "提成总金额": "",
             "常规提成总和": "",
             "特殊提成总和": "",
-            "备注": "【校区汇总】"
+            "备注": ""
         })
         for c in sorted(campus_totals.keys()):
             comm = round(campus_commission_totals.get(c, 0.0), 2)
             summary_rows.append({
                 "提成老师": "",
-                "总成交金额": "",
+                "总成交金额": f"{c}: 比例后{round(campus_totals[c],2)} 提成{comm}",
                 "提成总金额": "",
                 "常规提成总和": "",
                 "特殊提成总和": "",
-                "备注": f"{c}: 比例后{round(campus_totals[c],2)} 提成{comm}"
+                "备注": ""
             })
         comm_sum = round(sum(campus_commission_totals.values()), 2)
         summary_rows.append({
             "提成老师": "",
-            "总成交金额": "",
+            "总成交金额": f"合计: 比例后{round(sum(campus_totals.values()),2)} 提成{comm_sum}",
             "提成总金额": "",
             "常规提成总和": "",
             "特殊提成总和": "",
-            "备注": f"合计: 比例后{round(sum(campus_totals.values()),2)} 提成{comm_sum}"
+            "备注": ""
         })
 
     # ====================== 特殊规则区（可自由增删改）START ======================
@@ -1061,29 +1065,29 @@ def main():
         if True:
             summary_rows.append({
                 "提成老师": "",
-                "总成交金额": "",
+                "总成交金额": f"特殊总计: {round(grand_special_sum,2)}",
                 "提成总金额": "",
                 "常规提成总和": "",
                 "特殊提成总和": "",
-                "备注": f"特殊总计: {round(grand_special_sum,2)}"
+                "备注": ""
             })
             if grand_special_by_campus:
                 summary_rows.append({
                     "提成老师": "",
-                    "总成交金额": "",
+                    "总成交金额": "【特殊校区汇总】",
                     "提成总金额": "",
                     "常规提成总和": "",
                     "特殊提成总和": "",
-                    "备注": "【特殊校区汇总】"
+                    "备注": ""
                 })
                 for c in sorted(grand_special_by_campus.keys()):
                     summary_rows.append({
                         "提成老师": "",
-                        "总成交金额": "",
+                        "总成交金额": f"{c}: {round(grand_special_by_campus[c],2)}",
                         "提成总金额": "",
                         "常规提成总和": "",
                         "特殊提成总和": "",
-                        "备注": f"{c}: {round(grand_special_by_campus[c],2)}"
+                        "备注": ""
                     })
     except Exception:
         pass
@@ -1097,11 +1101,11 @@ def main():
     if campus_totals or _special_by_campus:
         summary_rows.append({
             "提成老师": "",
-            "总成交金额": "",
+            "总成交金额": "【校区总和（常规+特殊）】",
             "提成总金额": "",
             "常规提成总和": "",
             "特殊提成总和": "",
-            "备注": "【校区总和（常规+特殊）】"
+            "备注": ""
         })
         # 重新计算各校区常规提成合计（按“老师整月阶梯比例”）
         campus_commission_totals2 = {}
@@ -1117,22 +1121,22 @@ def main():
             spc = round(_special_by_campus.get(c, 0.0), 2)  # 特殊提成（20/人）
             summary_rows.append({
                 "提成老师": "",
-                "总成交金额": "",
+                "总成交金额": f"{c}: 实收{reg} 常规提成{comm} 特殊提成{spc} 提成合计{round(comm+spc,2)}",
                 "提成总金额": "",
                 "常规提成总和": "",
                 "特殊提成总和": "",
-                "备注": f"{c}: 实收{reg} 常规提成{comm} 特殊提成{spc} 提成合计{round(comm+spc,2)}"
+                "备注": ""
             })
         reg_sum = round(sum(campus_totals.values()), 2)
         comm_sum = round(sum(campus_commission_totals2.values()), 2)
         spc_sum = round(sum(_special_by_campus.values()), 2)
         summary_rows.append({
             "提成老师": "",
-            "总成交金额": "",
+            "总成交金额": f"合计: 实收{reg_sum} 常规提成{comm_sum} 特殊提成{spc_sum} 提成合计{round(comm_sum+spc_sum,2)}",
             "提成总金额": "",
             "常规提成总和": "",
             "特殊提成总和": "",
-            "备注": f"合计: 实收{reg_sum} 常规提成{comm_sum} 特殊提成{spc_sum} 提成合计{round(comm_sum+spc_sum,2)}"
+            "备注": ""
         })
 
     # 追加：其他汇总写入
