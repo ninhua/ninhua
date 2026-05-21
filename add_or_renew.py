@@ -22,6 +22,7 @@ import urllib.request
 import urllib.error
 from typing import Optional
 import time
+from pathlib import Path
 
 
 # 兼容 WPS：支持 Context['argv'] 传参
@@ -37,6 +38,36 @@ DEFAULT_PASSWORD_HASH = "38344beb9bbaae7f453df89ac86bd7cd05c7beb0"
 DEFAULT_ORG_ID = "1673585971079151616"
 
 FEES_SHEET_NAME = "2026.5月招生总"
+
+WPS_READ_FIELDS = [
+    "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至",
+    "额外优惠", "课程费用", "支付方式", "提成归属", "实收金额", "备注", "收入日期", "校区", "科目",
+]
+WPS_DEFAULT_FILTER_CRITERIA = [
+    {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
+    {"field": "姓名", "op": "NotEmpty", "values": []},
+    {"field": "新/老生", "op": "Intersected", "values": ["新生", "老生"]},
+    {"field": "提成归属", "op": "Intersected", "values": ["周校", "陈老师"]},
+    {"field": "校区", "op": "NotContains", "values": ["金溪"]},
+    {"field": "科目", "op": "NotContains", "values": ["暑期"]},
+]
+WPS_FILTER_OP_LABELS = {
+    "Equals": "等于",
+    "NotEqu": "不等于",
+    "Greater": "大于",
+    "GreaterEqu": "大等于",
+    "Less": "小于",
+    "LessEqu": "小等于",
+    "GreaterEquAndLessEqu": "介于(取等)",
+    "LessOrGreater": "介于(不取等)",
+    "BeginWith": "开头是",
+    "EndWith": "结尾是",
+    "Contains": "包含",
+    "NotContains": "不包含",
+    "Intersected": "指定值",
+    "Empty": "为空",
+    "NotEmpty": "不为空",
+}
 
 _FEE_LABELS_CACHE = {}
 _FEE_LABELS_LOADED = False
@@ -183,6 +214,63 @@ def _get_ctx():
     except Exception:
         return {}
 
+def _build_wps_condition(ctx_name: object = None) -> dict:
+    """构造 WPS dbt 筛选条件，筛选项集中在文件顶部常量维护。"""
+    if ctx_name:
+        return {
+            "mode": "AND",
+            "criteria": [
+                {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
+            ],
+        }
+    return {"mode": "AND", "criteria": [dict(item) for item in WPS_DEFAULT_FILTER_CRITERIA]}
+
+def _format_wps_filter_condition(condition: dict) -> list[str]:
+    """把 dbt condition 转成人能快速检查的文本行。"""
+    if not isinstance(condition, dict):
+        return ["<无筛选条件>"]
+    mode = condition.get("mode") or "AND"
+    lines = [f"mode: {mode}"]
+    criteria = condition.get("criteria") or []
+    if not criteria:
+        lines.append("- <无 criteria>")
+        return lines
+    for item in criteria:
+        if not isinstance(item, dict):
+            lines.append(f"- {item}")
+            continue
+        field = item.get("field")
+        op = item.get("op")
+        values = item.get("values", [])
+        op_label = WPS_FILTER_OP_LABELS.get(str(op), "")
+        op_text = f"{op}({op_label})" if op_label else str(op)
+        lines.append(f"- {field} {op_text} {values}")
+    return lines
+
+def _print_wps_read_summary(records: list, sheet_name: str, fields: list[str], condition: dict, target_id=None, target_name=None) -> None:
+    """在逐条处理前输出读取来源、筛选条件和学生总数。"""
+    print(f"[汇总] 共{len(records)}个学生")
+    print("[学生列表]")
+    if records:
+        for idx, rec in enumerate(records, start=1):
+            name = _to_plain(rec.get("姓名")) or "<无姓名>"
+            subject = _to_plain(rec.get("科目")) or "<无科目>"
+            times = rec.get("课次")
+            times_text = "" if _is_blank(times) else str(times)
+            print(f"{idx}. {name} | 科目: {subject} | 课次: {times_text}")
+    else:
+        print("- 无")
+    print(f"[读取目录] {Path.cwd()}")
+    print(f"[读取数据表] 读取数据表: {sheet_name}")
+    print(f"[读取字段] 读取字段: {', '.join(fields)}")
+    if target_id:
+        print(f"[二次筛选] _rid={target_id}")
+    if target_name:
+        print(f"[二次筛选] 姓名={target_name}")
+    print("[筛选条件]")
+    for line in _format_wps_filter_condition(condition):
+        print(line)
+
 
 def _norm_student_type(val: object) -> str:
     """标准化“新/老生”字段值，去除列表包裹与首尾空白"""
@@ -261,6 +349,40 @@ def _contains_ignore_case(a: str, b: str) -> bool:
         return False
     return str(a).lower() in str(b).lower()
 
+def _norm_match_text(val: object) -> str:
+    """用于名称匹配的轻量规范化：去空白并统一大小写。"""
+    s = "" if val is None else str(val).strip()
+    if s.lower() in {"nan", "none", "null"}:
+        return ""
+    return "".join(s.split()).lower()
+
+def _charge_name_matches(table_fee_name: object, system_charge_name: object) -> bool:
+    """费用名双向包含匹配：表格“书法”可匹配系统“书法续/硬笔书法费用续”。"""
+    table_name = _norm_match_text(table_fee_name)
+    system_name = _norm_match_text(system_charge_name)
+    if not table_name or not system_name:
+        return False
+    return table_name in system_name or system_name in table_name
+
+def _extract_charge_name_from_memo(memo: object) -> str:
+    text = _to_plain(memo)
+    if not text or "缴费名称：" not in text:
+        return ""
+    tail = text.split("缴费名称：", 1)[1]
+    for sep in (" 有效期至：", " 原价：", " 优惠方式：", " 实缴金额：", "\n"):
+        if sep in tail:
+            tail = tail.split(sep, 1)[0]
+            break
+    return tail.strip()
+
+def _resolve_change_title(table_fee_name: object, system_charge_name: object, log: dict | None, fallback_id: object) -> str:
+    memo_fee_name = _extract_charge_name_from_memo((log or {}).get("memo"))
+    if _charge_name_matches(table_fee_name, memo_fee_name):
+        return memo_fee_name
+    if _charge_name_matches(table_fee_name, system_charge_name):
+        return _to_plain(system_charge_name)
+    return _to_plain(system_charge_name or memo_fee_name or fallback_id)
+
 def _choose_course_id(course_list: list, fee_name: str) -> str | None:
     """根据费用/课程名称在课程列表中选择匹配的 courseId"""
     nm = str(fee_name or "").strip()
@@ -269,7 +391,7 @@ def _choose_course_id(course_list: list, fee_name: str) -> str | None:
             continue
         cname = it.get("courseName") or it.get("name") or it.get("className")
         cid = it.get("courseId") or it.get("id")
-        if cname and cid and (_contains_ignore_case(nm, cname) or _contains_ignore_case(cname, nm) or cname == nm):
+        if cname and cid and _charge_name_matches(nm, cname):
             return cid
     return None
 
@@ -788,17 +910,61 @@ def _submit_new_charge(ticket: str, payload: dict) -> dict:
         if resp.info().get('Content-Encoding') == 'gzip':
             body = gzip.decompress(body)
     obj = json.loads(body.decode("utf-8"))
+    cid = _extract_charge_id(obj)
+    if cid:
+        print(f"[调试] 新增费用成功，chargeId: {cid}")
+    elif _submit_response_ok(obj):
+        print("[调试] 新增费用接口返回成功，但未解析到 chargeId")
+    return {"obj": obj, "chargeId": cid}
+
+def _extract_charge_id(obj: object) -> str | None:
+    """从接口响应中递归提取 chargeId，兼容 response 层级变化。"""
+    if isinstance(obj, dict):
+        for key in ("chargeId", "id"):
+            val = obj.get(key)
+            if val:
+                return str(val)
+        for val in obj.values():
+            hit = _extract_charge_id(val)
+            if hit:
+                return hit
+    elif isinstance(obj, list):
+        for item in obj:
+            hit = _extract_charge_id(item)
+            if hit:
+                return hit
+    return None
+
+def _submit_response_ok(obj: object) -> bool:
+    """判断雷小锋接口是否返回成功。"""
+    if isinstance(obj, dict):
+        code = obj.get("code")
+        if code in (200, "200"):
+            return True
+        result = obj.get("result")
+        if isinstance(result, list) and result:
+            return any(_submit_response_ok(item) for item in result)
+        response = obj.get("response")
+        if response is True:
+            return True
+        if isinstance(response, dict) and response.get("result") is True:
+            return True
+    return False
+
+def _mark_entered_after_submit(rec: dict, submit_ret: dict, charge_name: object) -> None:
+    """提交成功但缺少 chargeId 时，仍把表格行标记为已录入。"""
+    obj = submit_ret.get("obj") if isinstance(submit_ret, dict) else None
+    if not (submit_ret.get("chargeId") if isinstance(submit_ret, dict) else None) and not _submit_response_ok(obj):
+        return
+    upd = globals().get("update_dbt")
+    if not upd:
+        return
+    title = str(charge_name or "费用").strip() or "费用"
+    entry = f"- 费用: {title}\n  - 状态: 接口已返回成功，未解析到 chargeId"
     try:
-        res = obj.get("result", [])
-        if res and isinstance(res[0], dict):
-            r = res[0].get("response") or {}
-            cid = r.get("chargeId")
-            if cid:
-                print(f"[调试] 新增费用成功，chargeId: {cid}")
-                return {"obj": obj, "chargeId": cid}
-    except Exception:
-        return {"obj": obj, "chargeId": None}
-    return {"obj": obj, "chargeId": None}
+        upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name=FEES_SHEET_NAME)
+    except Exception as e:
+        print(f"[调试] 写回是否录入系统失败: {e}")
 
 def _fetch_charge_basic_info(ticket: str, charge_id: str) -> dict:
     url = "https://api.leixiaofeng.net/wcmds/execute"
@@ -912,7 +1078,7 @@ def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charg
         lid = label_obj.get("id")
         label_txt = f"{lab}({lid})" if lab or lid else None
     lines = []
-    prefer_title = b_charge.get("chargeName") or charge_name or charge_id
+    prefer_title = _resolve_change_title(table_fee, b_charge.get("chargeName") or charge_name, latest, charge_id)
     lines.append(f"- 费用: {prefer_title}")
     # 基础信息金额与课时
     amt_fields = []
@@ -1022,7 +1188,8 @@ def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str
         latest = filtered[0]
     elif logs:
         latest = logs[0]
-    lines = [f"- 费用: {charge_name_or_id}"]
+    latest_title = _resolve_change_title(rec.get("费用名称"), charge_name_or_id, latest, charge_name_or_id)
+    lines = [f"- 费用: {latest_title}"]
     # 最近日志
     if latest is None:
         lines.append("  - 最近: 无日志")
@@ -1283,6 +1450,8 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
         cid_new = ret_new.get("chargeId")
         if cid_new:
             _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"), payload_new)
+        else:
+            _mark_entered_after_submit(rec, ret_new, payload_new["params"].get("chargeName"))
         _post_submit_query(ticket, str(eid), str(cid_new), rec)
         return
     print(f"[调试] {name} 费用列表条目数: {len(charges)}")
@@ -1301,7 +1470,7 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
         nm = str(fee_name).strip()
         for it in charges:
             cn = (it.get("chargeName") or "")
-            if _contains_ignore_case(nm, cn) or _contains_ignore_case(cn, nm):
+            if _charge_name_matches(nm, cn):
                 target = it
                 break
     # 2) 课次匹配用于判断是否已录入系统（避免重复录入）
@@ -1345,6 +1514,8 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
         cid_new = ret_new.get("chargeId")
         if cid_new:
             _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"), payload_new)
+        else:
+            _mark_entered_after_submit(rec, ret_new, payload_new["params"].get("chargeName"))
         return
     charge_id = target.get("chargeId") or target.get("id")
     parents = _fetch_parent_ids(ticket, str(eid))
@@ -1362,6 +1533,8 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
     if cid_follow:
         _write_system_change_by_charge(ticket, rec, cid_follow, payload["params"].get("chargeName"), payload)
         _post_submit_query(ticket, str(eid), str(cid_follow), rec)
+    else:
+        _mark_entered_after_submit(rec, ret_follow, payload["params"].get("chargeName"))
 
 def _build_new_charge_payload(ticket: str, rec: dict, enroll_id: str, payer: dict, course_id: str) -> dict:
     name = str(rec.get("姓名") or "").strip()
@@ -1504,7 +1677,7 @@ def _process_record(ticket: str, rec: dict) -> None:
             need_add = (len(charge_items) == 0)
             if not need_add and fee_name:
                 nm = str(fee_name).strip()
-                need_add = not any(_contains_ignore_case(nm, it.get("chargeName") or "") for it in charge_items)
+                need_add = not any(_charge_name_matches(nm, it.get("chargeName") or "") for it in charge_items)
             if final_eid and need_add:
                 parents = _fetch_parent_ids(ticket, final_eid)
                 payer = None
@@ -1522,6 +1695,8 @@ def _process_record(ticket: str, rec: dict) -> None:
                 cid = ret.get("chargeId")
                 if cid:
                     _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"), payload)
+                else:
+                    _mark_entered_after_submit(rec, ret, payload["params"].get("chargeName"))
             elif final_eid and (not need_add):
                 start_iso = _to_iso_z(rec.get("收入日期"))
                 end_iso = _now_iso_z()
@@ -1559,6 +1734,8 @@ def _process_record(ticket: str, rec: dict) -> None:
             cid = ret.get("chargeId")
             if cid:
                 _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"), payload)
+            else:
+                _mark_entered_after_submit(rec, ret, payload["params"].get("chargeName"))
         return
     print(f"[信息] 未识别的新/老生类型: {tp} ({name})")
 
@@ -1587,27 +1764,8 @@ def main() -> None:
             dbt_func = globals().get("dbt")
             ctx = _get_ctx()
             ctx_name = _first(ctx.get("name") or ctx.get("姓名") or args.name)
-            condition = None
-            if ctx_name:
-                condition = {
-                    "mode": "AND",
-                    "criteria": [
-                        {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
-                    ],
-                }
-            else:
-                condition = {
-                    "mode": "AND",
-                    "criteria": [
-                        {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
-                        {"field": "姓名", "op": "NotEmpty", "values": []},
-                        {"field": "新/老生", "op": "Intersected", "values": ["新生","老生"]},
-                        {"field": "提成归属", "op": "Intersected", "values": ["周校","陈老师"]},
-                        {"field": "校区", "op": "NotContains", "values": ["金溪"]},
-                        {"field": "科目", "op": "NotContains", "values": ["暑期"]},
-                    ],
-                }
-            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "提成归属", "实收金额", "备注", "收入日期", "校区"], sheet_name=FEES_SHEET_NAME, condition=condition)
+            condition = _build_wps_condition(ctx_name)
+            df = dbt_func(field=WPS_READ_FIELDS, sheet_name=FEES_SHEET_NAME, condition=condition)
             records = []
             for _rid, row in df.iterrows():
                 records.append({
@@ -1627,15 +1785,16 @@ def main() -> None:
                     "备注": _to_plain(row.get("备注")),
                     "收入日期": _extract_date_str(row.get("收入日期")),
                     "校区": _to_plain(row.get("校区")),
+                    "科目": _to_plain(row.get("科目")),
                 })
             target_id = _first(ctx.get("id") or ctx.get("_rid"))
             target_name = ctx_name
             if target_id:
                 records = [r for r in records if str(r.get("_rid")).strip() == str(target_id).strip()]
-                records = [r for r in records if str(r.get("_rid")).strip() == str(target_id).strip()]
             elif target_name:
                 nm = str(target_name).strip()
                 records = [r for r in records if (r.get("姓名") and str(r.get("姓名")).strip() == nm)]
+            _print_wps_read_summary(records, FEES_SHEET_NAME, WPS_READ_FIELDS, condition, target_id, target_name)
             for rec in records:
                 if not ctx_name:
                     try:

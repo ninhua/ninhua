@@ -28,6 +28,7 @@ import urllib.request
 import urllib.error
 from datetime import datetime
 import math
+from pathlib import Path
 
 def _now_str():
     try:
@@ -51,6 +52,35 @@ if len(sys.argv) > 1 and globals()["Context"].get("argv") is None:
 DEFAULT_PHONE = "13133733354"
 DEFAULT_PASSWORD_HASH = "38344beb9bbaae7f453df89ac86bd7cd05c7beb0"
 DEFAULT_ORG_ID = "1673585971079151616"
+
+WPS_SHEET_NAME = "收入管理"
+WPS_READ_FIELDS = [
+    "姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生", "备注", "校区",
+    "支付方式", "有效期至", "实收金额", "课程费用", "原课时", "科目",
+]
+WPS_DEFAULT_FILTER_CRITERIA = [
+    {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
+    {"field": "姓名", "op": "NotEmpty", "values": []},
+    {"field": "新/老生", "op": "Intersected", "values": ["新生", "老生"]},
+]
+WPS_SUMMARY_EDGE_COUNT = 10
+WPS_FILTER_OP_LABELS = {
+    "Equals": "等于",
+    "NotEqu": "不等于",
+    "Greater": "大于",
+    "GreaterEqu": "大等于",
+    "Less": "小于",
+    "LessEqu": "小等于",
+    "GreaterEquAndLessEqu": "介于(取等)",
+    "LessOrGreater": "介于(不取等)",
+    "BeginWith": "开头是",
+    "EndWith": "结尾是",
+    "Contains": "包含",
+    "NotContains": "不包含",
+    "Intersected": "指定值",
+    "Empty": "为空",
+    "NotEmpty": "不为空",
+}
 
 
 def request_ticket(phone: str, password_hash: str, timeout: int = 15) -> str:
@@ -323,6 +353,70 @@ def _to_str(val):
         return inner
     return s
 
+def _norm_match_text(val: object) -> str:
+    s = _to_str(val)
+    if s.lower() in {"nan", "none", "null"}:
+        return ""
+    return "".join(s.split()).lower()
+
+def _charge_name_matches(sheet_fee_name: object, system_fee_name: object) -> bool:
+    sheet_name = _norm_match_text(sheet_fee_name)
+    system_name = _norm_match_text(system_fee_name)
+    if not sheet_name or not system_name:
+        return False
+    return sheet_name in system_name or system_name in sheet_name
+
+def _extract_charge_name_from_memo(memo: object) -> str:
+    text = _to_str(memo)
+    if not text or "缴费名称：" not in text:
+        return ""
+    tail = text.split("缴费名称：", 1)[1]
+    for sep in (" 有效期至：", " 原价：", " 优惠方式：", " 实缴金额：", "\n"):
+        if sep in tail:
+            tail = tail.split(sep, 1)[0]
+            break
+    return tail.strip()
+
+def _fee_candidate_matches(sheet_fee_name: object, item: dict, logs: list) -> bool:
+    """逐个费用匹配：有日志时以日志中的缴费名称为准，无日志时才回退到 chargeName。"""
+    if _is_blank(sheet_fee_name):
+        return True
+    logs = list(logs or [])
+    if logs:
+        for log in logs:
+            memo_fee_name = _extract_charge_name_from_memo(log.get("memo"))
+            if _charge_name_matches(sheet_fee_name, memo_fee_name):
+                return True
+        return False
+    if _charge_name_matches(sheet_fee_name, item.get("chargeName")):
+        return True
+    for log in logs:
+        memo_fee_name = _extract_charge_name_from_memo(log.get("memo"))
+        if _charge_name_matches(sheet_fee_name, memo_fee_name):
+            return True
+    return False
+
+def _filter_logs_for_sheet_fee(sheet_fee_name: object, item: dict, logs: list) -> list:
+    """同一费用下只保留真正匹配表格费用名的日志。"""
+    if _is_blank(sheet_fee_name):
+        return list(logs or [])
+    matched = []
+    for log in logs or []:
+        memo_fee_name = _extract_charge_name_from_memo(log.get("memo"))
+        candidate_name = memo_fee_name or item.get("chargeName")
+        if _charge_name_matches(sheet_fee_name, candidate_name):
+            matched.append(log)
+    return matched
+
+def _resolve_log_title(sheet_fee_name: object, item: dict, log: dict | None) -> str:
+    memo_fee_name = _extract_charge_name_from_memo((log or {}).get("memo"))
+    if _charge_name_matches(sheet_fee_name, memo_fee_name):
+        return memo_fee_name
+    charge_name = item.get("chargeName")
+    if _charge_name_matches(sheet_fee_name, charge_name):
+        return _to_str(charge_name)
+    return _to_str(memo_fee_name or charge_name or (log or {}).get("chargeId"))
+
 
 def _normalize_campus(val: str) -> str:
     s = _to_str(val)
@@ -365,6 +459,117 @@ def _is_blank(val) -> bool:
     if s.lower() in {"nan", "none", "null"}:
         return True
     return False
+
+def _build_wps_condition(ctx_name: object = None) -> dict:
+    """构造 WPS dbt 筛选条件，默认筛选项集中在文件顶部常量维护。"""
+    if ctx_name:
+        return {
+            "mode": "AND",
+            "criteria": [
+                {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
+            ],
+        }
+    return {"mode": "AND", "criteria": [dict(item) for item in WPS_DEFAULT_FILTER_CRITERIA]}
+
+def _format_wps_filter_condition(condition: dict) -> list[str]:
+    """把 dbt condition 转成人能快速检查的文本行。"""
+    if not isinstance(condition, dict):
+        return ["<无筛选条件>"]
+    mode = condition.get("mode") or "AND"
+    lines = [f"mode: {mode}"]
+    criteria = condition.get("criteria") or []
+    if not criteria:
+        lines.append("- <无 criteria>")
+        return lines
+    for item in criteria:
+        if not isinstance(item, dict):
+            lines.append(f"- {item}")
+            continue
+        field = item.get("field")
+        op = item.get("op")
+        values = item.get("values", [])
+        op_label = WPS_FILTER_OP_LABELS.get(str(op), "")
+        op_text = f"{op}({op_label})" if op_label else str(op)
+        lines.append(f"- {field} {op_text} {values}")
+    return lines
+
+def _print_wps_read_summary(records: list, sheet_name: str, fields: list[str], condition: dict, ctx_args: dict | None = None) -> None:
+    """在逐条查询前输出读取来源、筛选条件和学生总数。"""
+    ctx_args = ctx_args or {}
+    print(f"[汇总] 共{len(records)}个学生")
+    print("[学生列表]")
+    if records:
+        total = len(records)
+        if total > WPS_SUMMARY_EDGE_COUNT * 2:
+            display_rows = (
+                list(enumerate(records[:WPS_SUMMARY_EDGE_COUNT], start=1))
+                + [(None, None)]
+                + list(enumerate(records[-WPS_SUMMARY_EDGE_COUNT:], start=total - WPS_SUMMARY_EDGE_COUNT + 1))
+            )
+        else:
+            display_rows = list(enumerate(records, start=1))
+        for idx, rec in display_rows:
+            if idx is None:
+                omitted = total - WPS_SUMMARY_EDGE_COUNT * 2
+                print(f"... 中间省略 {omitted} 个学生 ...")
+                continue
+            name = _to_str(rec.get("姓名")) or "<无姓名>"
+            subject = _to_str(rec.get("科目")) or "<无科目>"
+            times = rec.get("课次")
+            times_text = "" if _is_blank(times) else str(times)
+            print(f"{idx}. {name} | 科目: {subject} | 课次: {times_text}")
+    else:
+        print("- 无")
+    print(f"[读取目录] {Path.cwd()}")
+    print(f"[读取数据表] 读取数据表: {sheet_name}")
+    print(f"[读取字段] 读取字段: {', '.join(fields)}")
+    if ctx_args:
+        print(f"[Context筛选] {json.dumps(ctx_args, ensure_ascii=False)}")
+    print("[筛选条件]")
+    for line in _format_wps_filter_condition(condition):
+        print(line)
+
+def _update_field_preview(val) -> str:
+    if _is_blank(val):
+        return ""
+    s = str(val).replace("\n", "\\n")
+    return s[:80]
+
+def _update_dbt_row(upd_func, update_item: dict, name: str = "") -> bool:
+    """单行写回：优先 dict 关键字写入，失败时逐字段降级并输出诊断。"""
+    rid = update_item.get("_rid") if isinstance(update_item, dict) else None
+    if not upd_func or not isinstance(update_item, dict) or _is_blank(rid):
+        print(f"[{_now_str()}] [写入跳过] 缺少 update_dbt 或 _rid: {update_item}", file=sys.stderr)
+        return False
+    fields = [k for k in update_item.keys() if k != "_rid"]
+    try:
+        upd_func(data=update_item, sheet_name=WPS_SHEET_NAME)
+        who = name or update_item.get("姓名") or ""
+        print(f"[{_now_str()}] [写入] 已更新 1 行系统变动 ({who})")
+        return True
+    except Exception as e:
+        diag = []
+        for k in fields:
+            v = update_item.get(k)
+            diag.append(f"{k}:len={len(str(v)) if v is not None else 0},preview={_update_field_preview(v)}")
+        print(
+            f"[{_now_str()}] [写入失败] 单行整体写回失败 rid={rid} name={name} fields={fields} detail={'; '.join(diag)} error={e}",
+            file=sys.stderr,
+        )
+    ok_any = False
+    for k in fields:
+        one_field = {"_rid": rid, k: update_item.get(k)}
+        try:
+            upd_func(data=one_field, sheet_name=WPS_SHEET_NAME)
+            ok_any = True
+            print(f"[{_now_str()}] [写入] 已单独更新 {k} ({name or rid})")
+        except Exception as e:
+            v = update_item.get(k)
+            print(
+                f"[{_now_str()}] [写入失败] 单字段写回失败 rid={rid} name={name} field={k} len={len(str(v)) if v is not None else 0} preview={_update_field_preview(v)} error={e}",
+                file=sys.stderr,
+            )
+    return ok_any
 
 
 def _select_log_by_times_or_nearest(start_dt, logs: list, target_times):
@@ -491,28 +696,12 @@ def main() -> None:
                 dbt_func = globals().get("dbt")
                 ctx_args = _get_context_args()
                 ctx_name = ctx_args.get("name")
-                if ctx_name:
-                    condition = {
-                        "mode": "AND",
-                        "criteria": [
-                            {"field": "姓名", "op": "Intersected", "values": [str(ctx_name).strip()]}
-                        ],
-                    }
-                else:
-                    condition = {
-                        "mode": "AND",
-                        "criteria": [
-                            {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
-                            {"field": "姓名", "op": "NotEmpty", "values": []},
-                            {"field": "新/老生", "op": "Intersected", "values": ["新生","老生"]},
-                        ],
-                    }
+                condition = _build_wps_condition(ctx_name)
                 df = dbt_func(
-                    field=["姓名", "收入日期", "是否录入系统", "课次", "费用名称", "新/老生", "备注", "校区", "支付方式", "有效期至", "实收金额", "课程费用", "原课时"],
-                    sheet_name="收入管理",
+                    field=WPS_READ_FIELDS,
+                    sheet_name=WPS_SHEET_NAME,
                     condition=condition,
                 )
-                print(f"[{_now_str()}] [调试] 数据表内容:\n{df}")
                 records = []
                 for _rid, row in df.iterrows():
                     records.append({
@@ -530,6 +719,7 @@ def main() -> None:
                         "实收金额": row.get("实收金额"),
                         "课程费用": row.get("课程费用"),
                         "原课时": row.get("原课时"),
+                        "科目": _to_str(row.get("科目")),
                     })
                 
                 # 若 Context['argv'] 指定了姓名/日期/课次，则按姓名过滤并覆盖字段
@@ -620,6 +810,8 @@ def main() -> None:
                                     print(f"收到非字典格式数据: {item}")
                         return
                 
+                _print_wps_read_summary(records, WPS_SHEET_NAME, WPS_READ_FIELDS, condition, ctx_args)
+                print(f"[{_now_str()}] [调试] 数据表内容:\n{df}")
                 print(f"[{_now_str()}] 找到 {len(records)} 条待处理记录...")
                 all_results = []
                 experience_notes = {}
@@ -638,6 +830,7 @@ def main() -> None:
                     entered_flag = rec.get("是否录入系统")
                     target_times = rec.get("课次")
                     sheet_charge_name = rec.get("费用名称")
+                    sheet_fee_name = _to_str(sheet_charge_name)
                     student_type = str(rec.get("新/老生") or "").strip()
                     if student_type == "体验":
                         print(f"[跳过] {name} 行：新/老生=体验，不进行搜索")
@@ -696,9 +889,13 @@ def main() -> None:
                             t = str(lg.get("type") or "")
                             if ("续费" in t) or ("缴费" in t):
                                 filtered_logs.append(lg)
+                        matched_filtered_logs = _filter_logs_for_sheet_fee(sheet_fee_name, item, filtered_logs)
+                        if not _fee_candidate_matches(sheet_fee_name, item, filtered_logs):
+                            print(f"  [调试] 跳过费用候选: 表格费用={sheet_fee_name} 系统费用={chargeName or chargeId}，名称不匹配")
+                            continue
                         if all_logs:
                             had_any_logs = True
-                        if filtered_logs:
+                        if matched_filtered_logs:
                             had_any_filtered_logs = True
                         
                         if all_logs:
@@ -723,9 +920,9 @@ def main() -> None:
                                 print(f"[{_now_str()}]     - {msg}{tail}")
                         else:
                             print(f"[{_now_str()}]   [调试] 该时间段后无费用记录")
-                        if filtered_logs:
-                            print(f"[{_now_str()}]   [调试] 已筛选费用记录(按 type 包含'续费'或'缴费'): {len(filtered_logs)} 条")
-                            for log in filtered_logs:
+                        if matched_filtered_logs:
+                            print(f"[{_now_str()}]   [调试] 已筛选费用记录(按 type 包含'续费'或'缴费'且费用名匹配): {len(matched_filtered_logs)} 条")
+                            for log in matched_filtered_logs:
                                 date = log.get('createDate')
                                 l_type = log.get('type')
                                 amount = log.get('amount')
@@ -751,7 +948,7 @@ def main() -> None:
                             "giveTimes": item.get("giveTimes")
                         }
                         income_dt = _parse_income_dt(income_date) if income_date else None
-                        nearest_log = _select_log_by_times_or_nearest(income_dt, filtered_logs, target_times)
+                        nearest_log = _select_log_by_times_or_nearest(income_dt, matched_filtered_logs, target_times)
                         nearest_dict = None
                         if nearest_log:
                             nearest_dict = {
@@ -784,7 +981,7 @@ def main() -> None:
                         if upd_func:
                             # 系统课次集合
                             sys_times_set = set()
-                            for lg in (filtered_logs or []):
+                            for lg in (matched_filtered_logs or []):
                                 ti = _to_int(lg.get("times"))
                                 if ti is not None:
                                     sys_times_set.add(ti)
@@ -793,7 +990,7 @@ def main() -> None:
                             rec_flag = False
                             rec_reason = None
                             if nearest_dict:
-                                title = (chargeName or nearest_dict.get("chargeId") or "").strip()
+                                title = _resolve_log_title(sheet_fee_name, item, nearest_log).strip()
                                 if title:
                                     d = nearest_dict.get("createDate")
                                     t = nearest_dict.get("type")
@@ -869,10 +1066,10 @@ def main() -> None:
                                 except Exception:
                                     pass
                                 try:
-                                    upd_func([update_item], sheet_name="收入管理")
-                                    who = name or ""
-                                    print(f"[{_now_str()}] [写入] 已更新 1 行系统变动 ({who})")
-                                    status_by_rid[rid] = {"name": who, "recorded": rec_flag, "reason": rec_reason or ""}
+                                    write_ok = _update_dbt_row(upd_func, update_item, name or "")
+                                    if not write_ok:
+                                        continue
+                                    status_by_rid[rid] = {"name": name or "", "recorded": rec_flag, "reason": rec_reason or ""}
                                 except Exception as e:
                                     print(f"[{_now_str()}] [写入失败] {e}", file=sys.stderr)
                             else:
@@ -1012,7 +1209,7 @@ def main() -> None:
                     else:
                         try:
                             #print(updates)
-                            upd_func(updates,sheet_name="收入管理")
+                            upd_func(updates, sheet_name=WPS_SHEET_NAME)
                             print(f"[写入] 已更新 {len(updates)} 行系统变动")
                             # 批量分支不再重复输出“已录入系统”汇总，避免重复
                         except Exception as e:
