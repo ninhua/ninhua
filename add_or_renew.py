@@ -36,7 +36,7 @@ DEFAULT_PHONE = "13133733354"
 DEFAULT_PASSWORD_HASH = "38344beb9bbaae7f453df89ac86bd7cd05c7beb0"
 DEFAULT_ORG_ID = "1673585971079151616"
 
-FEES_SHEET_NAME = "收入管理"
+FEES_SHEET_NAME = "2026.5月招生总"
 
 _FEE_LABELS_CACHE = {}
 _FEE_LABELS_LOADED = False
@@ -260,39 +260,6 @@ def _contains_ignore_case(a: str, b: str) -> bool:
     if a is None or b is None:
         return False
     return str(a).lower() in str(b).lower()
-
-def _norm_charge_name(val: object) -> str:
-    s = _to_plain(val).lower().replace(" ", "")
-    if s.endswith("费用"):
-        s = s[:-2]
-    return s.strip()
-
-def _charge_names_match(expected: object, actual: object) -> bool:
-    exp = _norm_charge_name(expected)
-    act = _norm_charge_name(actual)
-    return bool(exp and act and exp == act)
-
-def _charge_name_of_log(log: dict) -> str:
-    for key in ("chargeName", "name", "chargeTitle", "title"):
-        val = log.get(key)
-        if not _is_blank(val):
-            return _to_plain(val)
-    return ""
-
-def _log_matches_fee_and_times(log: dict, rec: dict, charge_id: object = None) -> bool:
-    t = str(log.get("type") or "")
-    if ("续费" not in t) and ("缴费" not in t):
-        return False
-    rec_times_int = _to_int_ex(rec.get("课次"))
-    log_times_int = _to_int_ex(log.get("times"))
-    if rec_times_int is None or log_times_int != rec_times_int:
-        return False
-    if charge_id:
-        if str(log.get("chargeId") or "").strip() != str(charge_id).strip():
-            return False
-        log_charge_name = _charge_name_of_log(log)
-        return (not log_charge_name) or _charge_names_match(rec.get("费用名称"), log_charge_name)
-    return _charge_names_match(rec.get("费用名称"), _charge_name_of_log(log))
 
 def _choose_course_id(course_list: list, fee_name: str) -> str | None:
     """根据费用/课程名称在课程列表中选择匹配的 courseId"""
@@ -883,15 +850,6 @@ def _pick_latest_log(logs: list) -> dict | None:
         return logs_with_dt[0][1]
     return logs[-1]
 
-def _mark_entered_system(rec: dict) -> None:
-    upd = globals().get("update_dbt")
-    if not upd:
-        return
-    try:
-        upd(data={"_rid": rec.get("_rid"), "是否录入系统": 1}, sheet_name=FEES_SHEET_NAME)
-    except Exception as e:
-        print(f"[调试] 更新是否录入系统失败: {e}")
-
 def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charge_name: str, submit_payload: dict | None = None) -> None:
     info = _fetch_charge_basic_info(ticket, charge_id)
     logs = []
@@ -1005,8 +963,6 @@ def _write_system_change_by_charge(ticket: str, rec: dict, charge_id: str, charg
             upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name=FEES_SHEET_NAME)
         except Exception as e:
             print(f"[调试] 写回系统变动失败: {e}")
-        finally:
-            _mark_entered_system(rec)
 
 def _to_iso_z(date_str: str) -> str:
     try:
@@ -1095,8 +1051,6 @@ def _write_system_change_from_logs(rec: dict, logs: list, charge_name_or_id: str
             upd(data={"_rid": rec.get("_rid"), "系统变动": entry, "是否录入系统": 1}, sheet_name=FEES_SHEET_NAME)
         except Exception as e:
             print(f"[调试] 写回系统变动失败: {e}")
-        finally:
-            _mark_entered_system(rec)
 
 def _fetch_enroll_charge_list(ticket: str, enroll_id: str) -> list:
     url = "https://api.leixiaofeng.net/wcmds/execute"
@@ -1249,33 +1203,21 @@ def _build_follow_charge_payload(ticket: str, rec: dict, enroll_id: str, charge_
     }
     return payload
 
-def _post_submit_query(ticket: str, enroll_id: str, charge_id: str | None, rec: dict, charge_name: str | None = None) -> bool:
-    match_rec = dict(rec)
-    if charge_name:
-        match_rec["费用名称"] = charge_name
-    if not charge_id:
-        charges = _fetch_enroll_charge_list(ticket, str(enroll_id))
-        for it in charges:
-            if not isinstance(it, dict):
-                continue
-            if _charge_names_match(match_rec.get("费用名称"), it.get("chargeName")):
-                charge_id = it.get("chargeId") or it.get("id")
-                if charge_id:
-                    print(f"[查询] 提交后按费用名称找到费用ID: {charge_id}")
-                    break
+def _post_submit_query(ticket: str, enroll_id: str, charge_id: str, rec: dict) -> None:
     start_iso = _to_iso_z(rec.get("收入日期"))
     end_iso = _now_iso_z()
     logs = _fetch_charge_logs_internal(ticket, str(enroll_id), start_iso, end_iso)
     if not logs:
         print("[查询] 提交后未找到费用记录")
-        return False
-    tgt = [lg for lg in logs if _log_matches_fee_and_times(lg, match_rec, charge_id)]
+        return
+    tgt = []
+    for lg in logs:
+        cid = str(lg.get("chargeId") or "")
+        if not charge_id or cid == str(charge_id):
+            tgt.append(lg)
     if not tgt:
-        if charge_id:
-            print("[查询] 提交后无匹配该费用ID、费用名称和课次的记录")
-        else:
-            print("[查询] 提交后无匹配费用名称和课次的记录")
-        return False
+        print("[查询] 提交后无匹配该费用ID的记录")
+        return
     print(f"[查询] 提交后匹配到 {len(tgt)} 条记录")
     for lg in tgt:
         d = lg.get("createDate")
@@ -1294,8 +1236,6 @@ def _post_submit_query(ticket: str, enroll_id: str, charge_id: str | None, rec: 
             segs.append(f"(课次:{tv})")
         tail = f" | {memo}" if memo else ""
         print("  - " + " ".join(segs) + tail)
-    _write_system_change_from_logs(rec, tgt, charge_name or rec.get("费用名称") or charge_id or "费用")
-    return True
 def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
     name = str(rec.get("姓名") or "").strip()
     entered_flag = rec.get("是否录入系统")
@@ -1343,8 +1283,7 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
         cid_new = ret_new.get("chargeId")
         if cid_new:
             _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"), payload_new)
-        else:
-            _post_submit_query(ticket, str(eid), None, rec, payload_new["params"].get("chargeName"))
+        _post_submit_query(ticket, str(eid), str(cid_new), rec)
         return
     print(f"[调试] {name} 费用列表条目数: {len(charges)}")
     for it in charges:
@@ -1355,24 +1294,28 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
             print(f"  - 费用名称: {cn} | 费用ID: {cid} | 剩余课时: {rt}")
         else:
             print(f"  - {it}")
-    # 1) 费用名称必须一致，用于决定新建 vs 续费
+    # 名称匹配逻辑已停用，改为基于日志(type含“续费”/“缴费”)与表格课次(times)匹配
+    # 1) 名称匹配用于决定新建 vs 续费
     target = None
     if fee_name:
         nm = str(fee_name).strip()
         for it in charges:
             cn = (it.get("chargeName") or "")
-            if _charge_names_match(nm, cn):
+            if _contains_ignore_case(nm, cn) or _contains_ignore_case(cn, nm):
                 target = it
                 break
-    # 2) 费用ID/名称 + 课次共同判断是否已录入系统（避免重复录入）
+    # 2) 课次匹配用于判断是否已录入系统（避免重复录入）
+    rec_times_int = _to_int_ex(rec.get("课次"))
     start_iso = _to_iso_z(rec.get("收入日期"))
     end_iso = _now_iso_z()
     logs_range = _fetch_charge_logs_internal(ticket, str(eid), start_iso, end_iso)
     dup_logs = []
-    target_charge_id = (target.get("chargeId") or target.get("id")) if isinstance(target, dict) else None
     for lg in logs_range:
-        if _log_matches_fee_and_times(lg, rec, target_charge_id):
-            dup_logs.append(lg)
+        t = str(lg.get("type") or "")
+        if (("续费" in t) or ("缴费" in t)):
+            ti = _to_int_ex(lg.get("times"))
+            if (rec_times_int is not None) and (ti == rec_times_int):
+                dup_logs.append(lg)
     if dup_logs and target:
         print(f"[跳过] {name} 续费：区间内已存在相同课次的费用记录，避免重复录入")
         upd = globals().get("update_dbt")
@@ -1402,8 +1345,6 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
         cid_new = ret_new.get("chargeId")
         if cid_new:
             _write_system_change_by_charge(ticket, rec, cid_new, payload_new["params"].get("chargeName"), payload_new)
-        else:
-            _post_submit_query(ticket, str(eid), None, rec, payload_new["params"].get("chargeName"))
         return
     charge_id = target.get("chargeId") or target.get("id")
     parents = _fetch_parent_ids(ticket, str(eid))
@@ -1420,8 +1361,7 @@ def _handle_renew(ticket: str, archive: dict, rec: dict) -> None:
     cid_follow = ret_follow.get("chargeId")
     if cid_follow:
         _write_system_change_by_charge(ticket, rec, cid_follow, payload["params"].get("chargeName"), payload)
-    else:
-        _post_submit_query(ticket, str(eid), str(charge_id), rec, payload["params"].get("chargeName"))
+        _post_submit_query(ticket, str(eid), str(cid_follow), rec)
 
 def _build_new_charge_payload(ticket: str, rec: dict, enroll_id: str, payer: dict, course_id: str) -> dict:
     name = str(rec.get("姓名") or "").strip()
@@ -1562,14 +1502,9 @@ def _process_record(ticket: str, rec: dict) -> None:
             final_eid = enroll_id_from_charge or enroll_id_from_archive
             fee_name = rec.get("费用名称")
             need_add = (len(charge_items) == 0)
-            matched_charge = None
             if not need_add and fee_name:
                 nm = str(fee_name).strip()
-                for it in charge_items:
-                    if _charge_names_match(nm, it.get("chargeName") or ""):
-                        matched_charge = it
-                        break
-                need_add = matched_charge is None
+                need_add = not any(_contains_ignore_case(nm, it.get("chargeName") or "") for it in charge_items)
             if final_eid and need_add:
                 parents = _fetch_parent_ids(ticket, final_eid)
                 payer = None
@@ -1587,17 +1522,18 @@ def _process_record(ticket: str, rec: dict) -> None:
                 cid = ret.get("chargeId")
                 if cid:
                     _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"), payload)
-                else:
-                    _post_submit_query(ticket, str(final_eid), None, rec, payload["params"].get("chargeName"))
             elif final_eid and (not need_add):
                 start_iso = _to_iso_z(rec.get("收入日期"))
                 end_iso = _now_iso_z()
                 logs_range = _fetch_charge_logs_internal(ticket, str(final_eid), start_iso, end_iso)
+                rec_times_int = _to_int_ex(rec.get("课次"))
                 dup_logs = []
-                matched_charge_id = matched_charge.get("chargeId") if isinstance(matched_charge, dict) else None
                 for lg in logs_range:
-                    if _log_matches_fee_and_times(lg, rec, matched_charge_id):
-                        dup_logs.append(lg)
+                    t = str(lg.get("type") or "")
+                    if (("续费" in t) or ("缴费" in t)):
+                        ti = _to_int_ex(lg.get("times"))
+                        if (rec_times_int is not None) and (ti == rec_times_int):
+                            dup_logs.append(lg)
                 if dup_logs:
                     _write_system_change_from_logs(rec, dup_logs, (fee_name or "费用"))
             elif not final_eid:
@@ -1623,8 +1559,6 @@ def _process_record(ticket: str, rec: dict) -> None:
             cid = ret.get("chargeId")
             if cid:
                 _write_system_change_by_charge(ticket, rec, cid, payload["params"].get("chargeName"), payload)
-            else:
-                _post_submit_query(ticket, str(enroll_id), None, rec, payload["params"].get("chargeName"))
         return
     print(f"[信息] 未识别的新/老生类型: {tp} ({name})")
 
@@ -1668,9 +1602,12 @@ def main() -> None:
                         {"field": "是否录入系统", "op": "Equals", "values": ["0"]},
                         {"field": "姓名", "op": "NotEmpty", "values": []},
                         {"field": "新/老生", "op": "Intersected", "values": ["新生","老生"]},
+                        {"field": "提成归属", "op": "Intersected", "values": ["周校","陈老师"]},
+                        {"field": "校区", "op": "NotContains", "values": ["金溪"]},
+                        {"field": "科目", "op": "NotContains", "values": ["暑期"]},
                     ],
                 }
-            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "实收金额", "备注", "收入日期", "校区"], sheet_name=FEES_SHEET_NAME, condition=condition)
+            df = dbt_func(field=[ "姓名", "新/老生", "是否录入系统", "电话", "费用名称", "课次", "原课时", "有效期至", "额外优惠", "课程费用", "支付方式", "提成归属", "实收金额", "备注", "收入日期", "校区"], sheet_name=FEES_SHEET_NAME, condition=condition)
             records = []
             for _rid, row in df.iterrows():
                 records.append({
