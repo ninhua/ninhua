@@ -247,7 +247,7 @@ def _nearest_log_after(start_dt, logs: list, only_modify: bool = False):
     """从费用日志中选择最近的一条
     规则：
       - 若 only_modify=True，仅考虑 type=='修改'
-      - 若提供 start_dt：优先选择大于等于 start_dt 的最小时间；否则选择时间差绝对值最近的
+      - 若提供 start_dt：优先选择已传入日志中大于等于 start_dt 的最小时间；否则选择已传入日志中时间差绝对值最近的
       - 若未提供 start_dt：返回首条或首个修改记录
     """
     if not logs:
@@ -382,18 +382,18 @@ def _fee_candidate_matches(sheet_fee_name: object, item: dict, logs: list) -> bo
     if _is_blank(sheet_fee_name):
         return True
     logs = list(logs or [])
+    memo_fee_seen = False
     if logs:
         for log in logs:
             memo_fee_name = _extract_charge_name_from_memo(log.get("memo"))
+            if memo_fee_name:
+                memo_fee_seen = True
             if _charge_name_matches(sheet_fee_name, memo_fee_name):
                 return True
-        return False
+        if memo_fee_seen:
+            return False
     if _charge_name_matches(sheet_fee_name, item.get("chargeName")):
         return True
-    for log in logs:
-        memo_fee_name = _extract_charge_name_from_memo(log.get("memo"))
-        if _charge_name_matches(sheet_fee_name, memo_fee_name):
-            return True
     return False
 
 def _filter_logs_for_sheet_fee(sheet_fee_name: object, item: dict, logs: list) -> list:
@@ -570,6 +570,27 @@ def _update_dbt_row(upd_func, update_item: dict, name: str = "") -> bool:
                 file=sys.stderr,
             )
     return ok_any
+
+
+def _row_update_rank(candidate) -> tuple:
+    """更新候选排序：已录入优先，其次有系统变动，最后保留较早候选。"""
+    if not candidate:
+        return (-1, -1)
+    update_item, status = candidate
+    recorded = bool((status or {}).get("recorded"))
+    has_change = isinstance(update_item, dict) and not _is_blank(update_item.get("系统变动"))
+    return (1 if recorded else 0, 1 if has_change else 0)
+
+
+def _choose_better_row_update(current, candidate):
+    """同一表格行可能命中多个费用候选时，避免后续未录入结果覆盖已录入结果。"""
+    if not candidate:
+        return current
+    if not current:
+        return candidate
+    if _row_update_rank(candidate) > _row_update_rank(current):
+        return candidate
+    return current
 
 
 def _select_log_by_times_or_nearest(start_dt, logs: list, target_times):
@@ -813,8 +834,6 @@ def main() -> None:
                 _print_wps_read_summary(records, WPS_SHEET_NAME, WPS_READ_FIELDS, condition, ctx_args)
                 print(f"[{_now_str()}] [调试] 数据表内容:\n{df}")
                 print(f"[{_now_str()}] 找到 {len(records)} 条待处理记录...")
-                all_results = []
-                experience_notes = {}
                 reason_by_rid = {}
                 status_by_rid = {}  # {rid: {"name": 姓名, "recorded": bool, "reason": str}}
                 name_by_rid_map = {rec.get("_rid"): rec.get("姓名") for rec in records}
@@ -834,7 +853,11 @@ def main() -> None:
                     student_type = str(rec.get("新/老生") or "").strip()
                     if student_type == "体验":
                         print(f"[跳过] {name} 行：新/老生=体验，不进行搜索")
-                        experience_notes[rid] = "体验生不录系统"
+                        upd_func = globals().get("update_dbt")
+                        if upd_func:
+                            update_item = {"_rid": rid, "系统变动": "体验生不录系统"}
+                            if _update_dbt_row(upd_func, update_item, name or ""):
+                                status_by_rid[rid] = {"name": name or "", "recorded": False, "reason": "体验生不录系统"}
                         continue
                     if not (str(entered_flag).strip() == "0" or entered_flag == 0):
                         print(f"[跳过] {name} 行：是否录入系统={entered_flag}")
@@ -862,6 +885,10 @@ def main() -> None:
                     had_any_enroll = False
                     had_any_logs = False
                     had_any_filtered_logs = False
+                    had_any_payment_logs = False
+                    had_fee_name_mismatch = False
+                    upd_func = globals().get("update_dbt")
+                    best_row_update = None
                     for item in search_res:
                         enrollId = item.get("enrollId")
                         chargeId = item.get("chargeId")
@@ -889,12 +916,15 @@ def main() -> None:
                             t = str(lg.get("type") or "")
                             if ("续费" in t) or ("缴费" in t):
                                 filtered_logs.append(lg)
-                        matched_filtered_logs = _filter_logs_for_sheet_fee(sheet_fee_name, item, filtered_logs)
-                        if not _fee_candidate_matches(sheet_fee_name, item, filtered_logs):
-                            print(f"  [调试] 跳过费用候选: 表格费用={sheet_fee_name} 系统费用={chargeName or chargeId}，名称不匹配")
-                            continue
                         if all_logs:
                             had_any_logs = True
+                        if filtered_logs:
+                            had_any_payment_logs = True
+                        matched_filtered_logs = _filter_logs_for_sheet_fee(sheet_fee_name, item, filtered_logs)
+                        if not _fee_candidate_matches(sheet_fee_name, item, filtered_logs):
+                            had_fee_name_mismatch = True
+                            print(f"  [调试] 跳过费用候选: 表格费用={sheet_fee_name} 系统费用={chargeName or chargeId}，名称不匹配")
+                            continue
                         if matched_filtered_logs:
                             had_any_filtered_logs = True
                         
@@ -976,8 +1006,6 @@ def main() -> None:
                         else:
                             print(f"[{_now_str()}]   [调试] 未找到最近变动记录")
                         
-                        # 即时写回当前行，避免内存累积
-                        upd_func = globals().get("update_dbt")
                         if upd_func:
                             # 系统课次集合
                             sys_times_set = set()
@@ -1061,31 +1089,36 @@ def main() -> None:
                                 rec_flag = False
                                 rec_reason = "未找到最近变动记录"
                             if len(update_item.keys()) > 1:
-                                try:
-                                    time.sleep(0.3)
-                                except Exception:
-                                    pass
-                                try:
-                                    write_ok = _update_dbt_row(upd_func, update_item, name or "")
-                                    if not write_ok:
-                                        continue
-                                    status_by_rid[rid] = {"name": name or "", "recorded": rec_flag, "reason": rec_reason or ""}
-                                except Exception as e:
-                                    print(f"[{_now_str()}] [写入失败] {e}", file=sys.stderr)
+                                status_item = {"name": name or "", "recorded": rec_flag, "reason": rec_reason or ""}
+                                best_row_update = _choose_better_row_update(best_row_update, (update_item, status_item))
                             else:
                                 print(f"[{_now_str()}] [信息] 无需更新: {name} (RID:{rid})")
                         try:
                             time.sleep(0.3)
                         except Exception:
                             pass
+                    if upd_func and best_row_update:
+                        update_item, status_item = best_row_update
+                        try:
+                            time.sleep(0.3)
+                        except Exception:
+                            pass
+                        try:
+                            write_ok = _update_dbt_row(upd_func, update_item, name or "")
+                            if write_ok:
+                                status_by_rid[rid] = status_item
+                        except Exception as e:
+                            print(f"[{_now_str()}] [写入失败] {e}", file=sys.stderr)
                     # 若该行没有任何可写入的变动，记录原因
                     if rid not in reason_by_rid and not found_any_change:
                         if not had_any_enroll:
                             reason_by_rid[rid] = "未找到学员信息"
                         elif not had_any_logs:
                             reason_by_rid[rid] = "该时间段后无费用记录"
-                        elif not had_any_filtered_logs:
+                        elif not had_any_payment_logs:
                             reason_by_rid[rid] = "无续费/缴费类费用记录"
+                        elif had_fee_name_mismatch and not had_any_filtered_logs:
+                            reason_by_rid[rid] = "费用名称不匹配"
                         else:
                             reason_by_rid[rid] = "未找到最近变动记录"
                 # 将未写入状态但有原因的行加入汇总
@@ -1114,106 +1147,8 @@ def main() -> None:
                         print(f"{nm} | 已录入 | {rs}")
                     for nm, rs in unrecorded_map.items():
                         print(f"{nm} | 未录入 | {rs}")
-                
                 if args.json:
-                    # 转换 datetime 对象以支持 JSON 序列化
-                    def json_default(obj):
-                        if isinstance(obj, datetime):
-                            return obj.strftime('%Y-%m-%d %H:%M:%S')
-                        return str(obj)
-                    print(json.dumps(all_results, ensure_ascii=False, indent=2, default=json_default))
-                else:
-                    for res in all_results:
-                        log_count = len(res.get('费用记录', []))
-                        print(f"姓名: {res['姓名']} (日期: {res['收入日期']}), enrollId: {res['enrollId']}, 课时: {res['课时详情']}, 费用记录: {log_count}条")
-                upd_func = globals().get("update_dbt")
-                if upd_func:
-                    name_by_rid = {rec.get("_rid"): rec.get("姓名") for rec in records}
-                    by_rid = {}
-                    times_by_rid = {}
-                    for res in all_results:
-                        rid = res.get("_rid")
-                        if rid is None:
-                            continue
-                        # 收集系统课次列表（来自全部费用记录）——用于与“表格课次”匹配
-                        sys_times = times_by_rid.setdefault(rid, set())
-                        for lg in (res.get("费用记录") or []):
-                            ti = _to_int(lg.get("times"))
-                            if ti is not None:
-                                sys_times.add(ti)
-                        # 组装“系统变动”摘要（若存在最近变动）
-                        nd = res.get("最近变动") or {}
-                        if nd:
-                            vlist = by_rid.setdefault(rid, [])
-                            title_raw = res.get("费用名称") or nd.get("chargeId")
-                            if _is_blank(title_raw):
-                                continue
-                            title = str(title_raw).strip()
-                            line1 = f"- {title}"
-                            d = nd.get("createDate")
-                            t = nd.get("type")
-                            a = nd.get("amount")
-                            memo = (nd.get("memo") or "").strip().replace("\n", " ")
-                            times_v = nd.get("times")
-                            parts = []
-                            if not _is_blank(d):
-                                parts.append(f"[{d}]")
-                            if not _is_blank(t):
-                                parts.append(t)
-                            if not _is_blank(a):
-                                parts.append(f"{a}")
-                            if not _is_blank(times_v):
-                                parts.append(f"(课次:{times_v})")
-                            recent_line = "  - 最近: " + (" ".join(parts) if parts else "")
-                            det_lines = [recent_line] if parts else []
-                            if not _is_blank(memo):
-                                det_lines.append(f"  - 摘要: {memo[:120]}")
-                            if det_lines:
-                                vlist.append("\n".join([line1] + det_lines))
-                    # 根据规则生成待写回 updates：
-                    # - 若存在最近变动则写入“系统变动”文本
-                    # - 仅当 表格课次 ∈ 系统课次列表 才写入 “是否录入系统 = 1”
-                    updates = []
-                    for rec in records:
-                        rid = rec.get("_rid")
-                        parts = by_rid.get(rid, [])
-                        # 系统课次集合与表格课次
-                        sys_times_sorted = sorted(times_by_rid.get(rid, set()))
-                        rec_times_int = _to_int(rec.get("课次"))
-                        # 准备更新字典：若有系统变动，写入“系统变动”字段；是否录入按匹配决定
-                        update_item = {"_rid": rid}
-                        exp_msg = experience_notes.get(rid)
-                        if exp_msg:
-                            update_item["系统变动"] = exp_msg
-                        elif parts:
-                            md = "\n\n".join(parts)  # 费用块之间空一行
-                            update_item["系统变动"] = md
-                        else:
-                            # 没有系统变动时写入原因（若有）
-                            reason_msg = reason_by_rid.get(rid)
-                            if reason_msg:
-                                update_item["系统变动"] = f"- 未找到系统变动\n  - 原因: {reason_msg}"
-                        # 仅当系统中存在与表格相同课次且费用名称匹配时才设置“是否录入系统”为1
-                        sheet_charge_name_norm = (_to_str(rec.get("费用名称") or "").strip().lower())
-                        joined_md = "\n".join(parts).lower() if parts else ""
-                        name_match_batch = (not sheet_charge_name_norm) or (sheet_charge_name_norm in joined_md)
-                        if not experience_notes.get(rid) and name_match_batch and rec_times_int is not None and rec_times_int in sys_times_sorted:
-                            update_item["是否录入系统"] = 1
-                        # 仅当确有需要更新的字段时才推送
-                        if len(update_item.keys()) > 1:
-                            updates.append(update_item)
-                        else:
-                            print(f"[信息] 无需更新: {rec.get('姓名')} (RID:{rid})")
-                    if not updates:
-                        print("[写入] 本次无匹配费用，未更新任何行")
-                    else:
-                        try:
-                            #print(updates)
-                            upd_func(updates, sheet_name=WPS_SHEET_NAME)
-                            print(f"[写入] 已更新 {len(updates)} 行系统变动")
-                            # 批量分支不再重复输出“已录入系统”汇总，避免重复
-                        except Exception as e:
-                            print(f"[写入失败] {e}", file=sys.stderr)
+                    print(json.dumps(list(status_by_rid.values()), ensure_ascii=False, indent=2))
             except Exception as e:
                 print(f"WPS 数据表操作失败: {e}", file=sys.stderr)
         else:

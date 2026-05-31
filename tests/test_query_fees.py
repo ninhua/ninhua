@@ -33,6 +33,28 @@ class QueryFeesTests(unittest.TestCase):
         self.assertFalse(query_fees._fee_candidate_matches("数学", item, matching_logs))
         self.assertFalse(query_fees._fee_candidate_matches("情景剧", item, mismatching_logs))
 
+    def test_fee_candidate_falls_back_to_charge_name_when_logs_have_no_fee_name(self):
+        item = {"chargeName": "情景剧ABC"}
+        logs_without_fee_name = [
+            {"memo": "系统续费记录", "type": "续费", "times": 24},
+        ]
+
+        self.assertTrue(query_fees._fee_candidate_matches("情景剧", item, logs_without_fee_name))
+
+    def test_better_row_update_keeps_recorded_match_over_later_non_match(self):
+        recorded = (
+            {"_rid": "row-1", "系统变动": "ok", "是否录入系统": 1},
+            {"name": "张三", "recorded": True, "reason": "课次与名称匹配"},
+        )
+        unrecorded = (
+            {"_rid": "row-1", "系统变动": "later"},
+            {"name": "张三", "recorded": False, "reason": "未命中系统课次或名称不匹配"},
+        )
+
+        self.assertIs(query_fees._choose_better_row_update(None, unrecorded), unrecorded)
+        self.assertIs(query_fees._choose_better_row_update(recorded, unrecorded), recorded)
+        self.assertIs(query_fees._choose_better_row_update(unrecorded, recorded), recorded)
+
     def test_wps_read_summary_lists_students_before_processing_message(self):
         condition = {
             "mode": "AND",
