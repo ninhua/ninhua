@@ -46,6 +46,27 @@ class ExportMonthCommissionTests(unittest.TestCase):
         self.assertEqual(export_month._special_share(zero_rule, 29.9), 0)
         self.assertIsNone(export_month._find_special_rule(100, 5))
 
+    def test_summary_helpers_parse_common_row_fields(self):
+        export_month = load_export_month()
+
+        self.assertTrue(export_month._has_ratio_note("周老师 3%"))
+        self.assertFalse(export_month._has_ratio_note("无比例"))
+        self.assertEqual(export_month._share_amt_from_row({"成交金额": "1,200"}), 1200)
+        self.assertEqual(export_month._share_amt_from_row({"成交金额": "", "提成金额": "45"}), 45)
+
+    def test_add_rounded_total_and_detail_sort_key(self):
+        export_month = load_export_month()
+        totals = {}
+
+        export_month._add_rounded_total(totals, "金溪", 10.12)
+        export_month._add_rounded_total(totals, "金溪", 0.13)
+
+        self.assertEqual(totals["金溪"], 10.25)
+        self.assertLess(
+            export_month._detail_date_sort_key({"日期": "2026/03/01"}),
+            export_month._detail_date_sort_key({"日期": "2026/03/02"}),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

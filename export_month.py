@@ -201,6 +201,38 @@ def _special_share(rule, base_share):
     return 0.0
 
 
+def _has_ratio_note(text: str) -> bool:
+    try:
+        return re.search(r"\d+(?:\.\d+)?\s*[%％]", text or "") is not None
+    except Exception:
+        return False
+
+
+def _share_amt_from_row(r):
+    try:
+        v = r.get("成交金额")
+        if v is not None and str(v).strip() != "":
+            return _to_float(v)
+    except Exception:
+        pass
+    try:
+        return _to_float(r.get("提成金额"))
+    except Exception:
+        return 0.0
+
+
+def _detail_date_sort_key(x):
+    ds = x.get("日期") or ""
+    try:
+        return datetime.strptime(ds, "%Y/%m/%d")
+    except Exception:
+        return datetime.min
+
+
+def _add_rounded_total(totals: dict, key, amount) -> None:
+    totals[key] = round(totals.get(key, 0.0) + amount, 2)
+
+
 def _first(v):
     if isinstance(v, (list, tuple)) and v:
         return v[0]
@@ -751,23 +783,6 @@ def main():
     teacher_campus_totals = {}
     campus_totals = {}
 
-    def _has_ratio_note(text: str) -> bool:
-        try:
-            return re.search(r"\d+(?:\.\d+)?\s*[%％]", text or "") is not None
-        except Exception:
-            return False
-    def _share_amt_from_row(r):
-        try:
-            v = r.get("成交金额")
-            if v is not None and str(v).strip() != "":
-                return _to_float(v)
-        except Exception:
-            pass
-        try:
-            return _to_float(r.get("提成金额"))
-        except Exception:
-            return 0.0
-
     for _, r in df_rows.iterrows():
         nm = str(r.get("提成归属") or "").strip()
         if not nm:
@@ -911,14 +926,8 @@ def main():
         # 追加明细小行（总累计跨个人与与其他老师）
         dets = teacher_details.get(nm, [])
         if dets:
-            def _sort_key(x):
-                ds = x.get("日期") or ""
-                try:
-                    return datetime.strptime(ds, "%Y/%m/%d")
-                except Exception:
-                    return datetime.min
             # 全部明细按日期排序（剔除特殊），用于全局累计与突破标记
-            all_sorted = [d for d in sorted(dets, key=_sort_key) if not d.get("is_special")]
+            all_sorted = [d for d in sorted(dets, key=_detail_date_sort_key) if not d.get("is_special")]
             cum = 0.0
             breakthrough_marked = False
             for d in all_sorted:
@@ -987,18 +996,13 @@ def main():
             special_cum = 0.0
             rule_items = {}
             teacher_special_by_campus_inline = {}
-            def _parse_ds(ds):
-                try:
-                    return datetime.strptime(str(ds).strip(), "%Y/%m/%d")
-                except Exception:
-                    return datetime.min
             for d in dets:
                 if not d.get("is_special"):
                     continue
                 title = d.get("special_title") or "特殊"
                 if title not in rule_items:
                     rule_items[title] = []
-                rule_items[title].append({"d": d, "ds": _parse_ds(d.get("日期"))})
+                rule_items[title].append({"d": d, "ds": _detail_date_sort_key(d)})
             for title in sorted(rule_items.keys()):
                 items = sorted(rule_items[title], key=lambda x: x["ds"])
                 summary_rows.append({
@@ -1017,7 +1021,7 @@ def main():
                     special_cum = round(special_cum + share, 2)
                     campus = str(d.get("校区") or "").strip()
                     if campus and share != 0.0:
-                        teacher_special_by_campus_inline[campus] = round(teacher_special_by_campus_inline.get(campus, 0.0) + share, 2)
+                        _add_rounded_total(teacher_special_by_campus_inline, campus, share)
                     parts = []
                     if d.get("日期"):
                         parts.append(f"[{d['日期']}]")
@@ -1105,10 +1109,10 @@ def main():
                 teacher_special_sum = round(teacher_special_sum + teacher_share, 2)
                 campus = str(d.get("校区") or "").strip()
                 if campus and teacher_share != 0.0:
-                    teacher_special_by_campus[campus] = round(teacher_special_by_campus.get(campus, 0.0) + teacher_share, 2)
+                    _add_rounded_total(teacher_special_by_campus, campus, teacher_share)
             if teacher_special_by_campus:
                 for c in sorted(teacher_special_by_campus.keys()):
-                    grand_special_by_campus[c] = round(grand_special_by_campus.get(c, 0.0) + teacher_special_by_campus[c], 2)
+                    _add_rounded_total(grand_special_by_campus, c, teacher_special_by_campus[c])
             grand_special_sum = round(grand_special_sum + teacher_special_sum, 2)
         if True:
             summary_rows.append({
