@@ -21,6 +21,14 @@ SOURCE_SHEET = "收入管理"
 # 可修改的默认导出月份（格式：YYYY-MM 或 YYYY/MM）。为空则默认当月
 DEFAULT_MONTH = "2026-03"
 
+# 常规阶梯提成规则：整月成交金额达到阈值后，整月常规提成按高比例计算
+LADDER_COMMISSION_THRESHOLD = 10000
+LOW_LADDER_COMMISSION_RATE = 0.03
+HIGH_LADDER_COMMISSION_RATE = 0.05
+
+# 多人备注比例拆分规则：备注里的 2%、3% 按总量 5% 折算成交金额占比
+MULTI_OWNER_RATIO_TOTAL_PERCENT = 5.0
+
 EXPORT_FIELDS = [
     "姓名",
     "收入日期",
@@ -113,6 +121,25 @@ SPECIAL_RULES = [
 - times_eq：课次匹配值（可为空表示不限制）
 - type：fixed 或 percent
 - value：fixed 为固定金额；percent 为百分比（支持 0.03 或 3 都可识别为 3%） """
+
+
+def _ladder_commission_rate(total: float) -> float:
+    return HIGH_LADDER_COMMISSION_RATE if total >= LADDER_COMMISSION_THRESHOLD else LOW_LADDER_COMMISSION_RATE
+
+
+def _ladder_commission(amount: float, teacher_month_total: float) -> float:
+    return round(amount * _ladder_commission_rate(teacher_month_total), 2)
+
+
+def _campus_ladder_commission_totals(teacher_campus_totals: dict, teacher_totals: dict) -> dict:
+    campus_commission_totals = {}
+    for nm, tct in teacher_campus_totals.items():
+        rate = _ladder_commission_rate(teacher_totals.get(nm, 0.0))
+        for c, a in tct.items():
+            campus_commission_totals[c] = campus_commission_totals.get(c, 0.0) + a * rate
+    return campus_commission_totals
+
+
 def _first(v):
     if isinstance(v, (list, tuple)) and v:
         return v[0]
@@ -504,7 +531,7 @@ def main():
         elif len(owners_set) >= 2:
             if perc_by_name:
                 # 核心修改：总量固定为5%，不再用备注比例总和
-                total_pct_fixed = 5.0  # 固定总量5%
+                total_pct_fixed = MULTI_OWNER_RATIO_TOTAL_PERCENT
                 for nm in owners_set:
                     pct_raw = perc_by_name.get(nm)
                     if pct_raw is None:
@@ -863,7 +890,7 @@ def main():
     all_teachers = set(teacher_totals.keys()) | special_teachers
     for nm in sorted(all_teachers):
         total = teacher_totals.get(nm, 0.0)
-        ladder_commission = round(total * (0.05 if total >= 10000 else 0.03), 2)
+        ladder_commission = _ladder_commission(total, total)
         special_total = round(float(special_sum_by_teacher.get(nm, 0.0) or 0.0), 2)
         total_commission = round(ladder_commission + special_total, 2)
         summary_rows.append({
@@ -878,8 +905,7 @@ def main():
             for c in sorted(tct.keys()):
                 if not c:
                     continue
-                rate = 0.05 if total >= 10000 else 0.03
-                comm_sub = round(tct[c] * rate, 2)
+                comm_sub = _ladder_commission(tct[c], total)
                 summary_rows.append({
                     "提成老师": nm,
                     "总成交金额": f"【校区】{c} 小计(比例后):{round(tct[c],2)} 提成小计:{comm_sub}",
@@ -906,7 +932,7 @@ def main():
                 prev = cum
                 cum = round(cum + amt, 2)
                 d["cum"] = cum
-                if (not breakthrough_marked) and prev < 10000 <= cum:
+                if (not breakthrough_marked) and prev < LADDER_COMMISSION_THRESHOLD <= cum:
                     d["breakthrough"] = True
                     breakthrough_marked = True
                 else:
@@ -1037,12 +1063,7 @@ def main():
                     "备注": ""
                 })
     if campus_totals:
-        campus_commission_totals = {}
-        for nm, tct in teacher_campus_totals.items():
-            t_total = teacher_totals.get(nm, 0.0)
-            rate = 0.05 if t_total >= 10000 else 0.03
-            for c, a in tct.items():
-                campus_commission_totals[c] = campus_commission_totals.get(c, 0.0) + a * rate
+        campus_commission_totals = _campus_ladder_commission_totals(teacher_campus_totals, teacher_totals)
         summary_rows.append({
             "提成老师": "",
             "总成交金额": "【校区汇总】",
@@ -1141,12 +1162,7 @@ def main():
             "备注": ""
         })
         # 重新计算各校区常规提成合计（按“老师整月阶梯比例”）
-        campus_commission_totals2 = {}
-        for nm, tct in teacher_campus_totals.items():
-            t_total = teacher_totals.get(nm, 0.0)
-            rate = 0.05 if t_total >= 10000 else 0.03
-            for c, a in tct.items():
-                campus_commission_totals2[c] = campus_commission_totals2.get(c, 0.0) + a * rate
+        campus_commission_totals2 = _campus_ladder_commission_totals(teacher_campus_totals, teacher_totals)
         all_campuses = set(campus_totals.keys()) | set(_special_by_campus.keys()) | set(campus_commission_totals2.keys())
         for c in sorted(all_campuses):
             reg = round(campus_totals.get(c, 0.0), 2)  # 常规比例后（实收）
