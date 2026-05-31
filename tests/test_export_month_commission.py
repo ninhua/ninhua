@@ -27,6 +27,25 @@ class ExportMonthCommissionTests(unittest.TestCase):
         self.assertEqual(export_month._ladder_commission(2000, 9000), 60)
         self.assertEqual(export_month._ladder_commission(2000, 10000), 100)
 
+    def test_number_parsers_handle_blank_and_wrapped_values(self):
+        export_month = load_export_month()
+
+        self.assertEqual(export_month._to_float("1,234.5"), 1234.5)
+        self.assertEqual(export_month._to_float(""), 0.0)
+        self.assertEqual(export_month._to_int_safe("4.0"), 4)
+        self.assertIsNone(export_month._to_int_safe(""))
+
+    def test_special_rule_matching_and_share_calculation_are_shared(self):
+        export_month = load_export_month()
+
+        fixed_rule = export_month._find_special_rule(100, 4)
+        zero_rule = export_month._find_special_rule(29.9, 1)
+
+        self.assertEqual(fixed_rule["title"], "100元4次特殊提成")
+        self.assertEqual(export_month._special_share(fixed_rule, 100), 20)
+        self.assertEqual(export_month._special_share(zero_rule, 29.9), 0)
+        self.assertIsNone(export_month._find_special_rule(100, 5))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,6 +29,13 @@ HIGH_LADDER_COMMISSION_RATE = 0.05
 # 多人备注比例拆分规则：备注里的 2%、3% 按总量 5% 折算成交金额占比
 MULTI_OWNER_RATIO_TOTAL_PERCENT = 5.0
 
+# WPS 写表重试规则
+SHEET_VISIBLE_TIMEOUT_SECONDS = 5.0
+SHEET_POLL_INTERVAL_SECONDS = 0.3
+WRITE_RETRY_COUNT = 4
+WRITE_RETRY_BASE_SLEEP_SECONDS = 1.0
+WRITE_RETRY_STEP_SLEEP_SECONDS = 0.5
+
 EXPORT_FIELDS = [
     "姓名",
     "收入日期",
@@ -138,6 +145,60 @@ def _campus_ladder_commission_totals(teacher_campus_totals: dict, teacher_totals
         for c, a in tct.items():
             campus_commission_totals[c] = campus_commission_totals.get(c, 0.0) + a * rate
     return campus_commission_totals
+
+
+def _to_float(v) -> float:
+    try:
+        s = str(v).replace(",", "")
+        return float(s)
+    except Exception:
+        try:
+            return float(v)
+        except Exception:
+            return 0.0
+
+
+def _to_int_safe(v):
+    try:
+        s = str(v).strip()
+        if s == "":
+            return None
+        return int(float(s))
+    except Exception:
+        return None
+
+
+def _find_special_rule(amount, times):
+    try:
+        amt = float(amount or 0.0)
+    except Exception:
+        amt = 0.0
+    t = times
+    for r in SPECIAL_RULES:
+        ae = r.get("amount_eq")
+        te = r.get("times_eq")
+        ok_amt = True if ae is None else (abs(amt - float(ae)) < 1e-6)
+        ok_t = True if te is None else (t == te)
+        if ok_amt and ok_t:
+            return r
+    return None
+
+
+def _is_special_fee(amount, times) -> bool:
+    return _find_special_rule(amount, times) is not None
+
+
+def _special_share(rule, base_share):
+    if not rule:
+        return 0.0
+    t = str(rule.get("type") or "").strip().lower()
+    v = float(rule.get("value") or 0.0)
+    if t == "fixed":
+        return round(v, 2)
+    if t == "percent":
+        rate = v/100.0 if v > 1 else v
+        return round(float(base_share or 0.0) * rate, 2)
+    return 0.0
 
 
 def _first(v):
@@ -466,17 +527,6 @@ def main():
     if "成交金额" not in out_df.columns:
         out_df["成交金额"] = ""
 
-    # 将多负责人行按备注中的比例拆分为多行
-    def _to_float(v):
-        try:
-            s = str(v).replace(",", "")
-            return float(s)
-        except Exception:
-            try:
-                return float(v)
-            except Exception:
-                return 0.0
-
     split_rows = []
     for _, row in out_df.iterrows():
         owners_str = _normalize_owner_field(str(row.get("提成归属") or "").strip())
@@ -597,26 +647,7 @@ def main():
     # 特殊记录导出表的成交金额置 0（仅影响导出表，不影响后续按规则计算的特殊提成）
     try:
         def _is_special_row_for_export(_r):
-            try:
-                amt = _to_float(_r.get("实收金额"))
-            except Exception:
-                amt = 0.0
-            tv = _r.get("课次")
-            t_int = None
-            try:
-                s = str(tv).strip()
-                if s != "":
-                    t_int = int(float(s))
-            except Exception:
-                t_int = None
-            for _rule in SPECIAL_RULES:
-                ae = _rule.get("amount_eq")
-                te = _rule.get("times_eq")
-                ok_amt = True if ae is None else (abs(float(ae) - float(amt)) < 1e-6)
-                ok_t = True if te is None else (t_int == te)
-                if ok_amt and ok_t:
-                    return True
-            return False
+            return _is_special_fee(_to_float(_r.get("实收金额")), _to_int_safe(_r.get("课次")))
         out_df.loc[out_df.apply(_is_special_row_for_export, axis=1), "成交金额"] = 0.0
     except Exception:
         pass
@@ -638,7 +669,7 @@ def main():
                 except Exception:
                     pass
                 t0 = time.time()
-                while xl_func and time.time() - t0 < 5.0:
+                while xl_func and time.time() - t0 < SHEET_VISIBLE_TIMEOUT_SECONDS:
                     try:
                         res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
                         if not (isinstance(res, pd.DataFrame)):
@@ -646,7 +677,7 @@ def main():
                     except Exception:
                         break
                     try:
-                        time.sleep(0.3)
+                        time.sleep(SHEET_POLL_INTERVAL_SECONDS)
                     except Exception:
                         pass
                 try:
@@ -656,9 +687,9 @@ def main():
                 return "deleted"
         except Exception:
             pass
-        for i in range(4):
+        for i in range(WRITE_RETRY_COUNT):
             try:
-                time.sleep(1.0 + 0.5 * i)
+                time.sleep(WRITE_RETRY_BASE_SLEEP_SECONDS + WRITE_RETRY_STEP_SLEEP_SECONDS * i)
             except Exception:
                 pass
             try:
@@ -667,7 +698,7 @@ def main():
                 if xl_func:
                     t1 = time.time()
                     ok = False
-                    while time.time() - t1 < 5.0:
+                    while time.time() - t1 < SHEET_VISIBLE_TIMEOUT_SECONDS:
                         try:
                             res = xl_func(sheet_name=[sheet_name], book_url=BOOK_URL)
                             if isinstance(res, pd.DataFrame):
@@ -676,7 +707,7 @@ def main():
                         except Exception:
                             pass
                         try:
-                            time.sleep(0.3)
+                            time.sleep(SHEET_POLL_INTERVAL_SECONDS)
                         except Exception:
                             pass
                     if not ok:
@@ -689,7 +720,7 @@ def main():
             except Exception as e:
                 s = str(e).lower()
                 try:
-                    time.sleep(1.0 + 0.5 * i)
+                    time.sleep(WRITE_RETRY_BASE_SLEEP_SECONDS + WRITE_RETRY_STEP_SLEEP_SECONDS * i)
                 except Exception:
                     pass
                 if ("duplicated" in s and "sheet" in s) or "duplicate" in s:
@@ -736,43 +767,6 @@ def main():
             return _to_float(r.get("提成金额"))
         except Exception:
             return 0.0
-
-    # 特殊费用判定（集中定义，便于后续扩展）
-    def _to_int_safe(v):
-        try:
-            s = str(v).strip()
-            if s == "":
-                return None
-            return int(float(s))
-        except Exception:
-            return None
-    def _find_special_rule(amount, times):
-        try:
-            amt = float(amount or 0.0)
-        except Exception:
-            amt = 0.0
-        t = times
-        for r in SPECIAL_RULES:
-            ae = r.get("amount_eq")
-            te = r.get("times_eq")
-            ok_amt = True if ae is None else (abs(amt - float(ae)) < 1e-6)
-            ok_t = True if te is None else (t == te)
-            if ok_amt and ok_t:
-                return r
-        return None
-    def _is_special_fee(amount, times):
-        return _find_special_rule(amount, times) is not None
-    def _special_share(rule, base_share):
-        if not rule:
-            return 0.0
-        t = str(rule.get("type") or "").strip().lower()
-        v = float(rule.get("value") or 0.0)
-        if t == "fixed":
-            return round(v, 2)
-        if t == "percent":
-            rate = v/100.0 if v > 1 else v
-            return round(float(base_share or 0.0) * rate, 2)
-        return 0.0
 
     for _, r in df_rows.iterrows():
         nm = str(r.get("提成归属") or "").strip()
